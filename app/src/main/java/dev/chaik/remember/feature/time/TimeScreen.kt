@@ -107,9 +107,11 @@ fun TimeScreen(onBack: (() -> Unit)?, onOpenAlarm: (Long) -> Unit, onOpenWidgets
     // Тап по виджету часов — сразу на мировое время
     val container = LocalContext.current.appContainer
     val alarms by container.timeStore.alarms.collectAsStateWithLifecycle()
+    val session by container.timeStore.session.collectAsStateWithLifecycle()
     val timer by container.timeStore.timer.collectAsStateWithLifecycle()
     val stopwatch by container.timeStore.stopwatch.collectAsStateWithLifecycle()
-    val anyAlarmEnabled = remember(alarms) { alarms.any { it.enabled } }
+    val hardAlarmId = session?.hardAlarmId
+    val anyAlarmEnabled = alarms.any { it.enabled || it.id == hardAlarmId }
     val openRequest by container.openRequests.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         if (openRequest == OpenTarget.WorldClock) {
@@ -156,7 +158,7 @@ fun TimeScreen(onBack: (() -> Unit)?, onOpenAlarm: (Long) -> Unit, onOpenWidgets
                     .pageSwipe(pager, scope),
             ) { page ->
                 when (TimeTab.entries[page]) {
-                    TimeTab.ALARMS -> AlarmsTab(bottom, onOpenAlarm)
+                    TimeTab.ALARMS -> AlarmsTab(alarms, hardAlarmId, bottom, onOpenAlarm)
                     TimeTab.TIMER -> TimerTab(bottom)
                     TimeTab.STOPWATCH -> StopwatchTab(bottom)
                     TimeTab.WORLD -> WorldClockTab(bottom)
@@ -214,10 +216,9 @@ private fun Modifier.pageSwipe(pager: PagerState, scope: CoroutineScope): Modifi
 }
 
 @Composable
-private fun AlarmsTab(padding: PaddingValues, onOpenAlarm: (Long) -> Unit) {
+private fun AlarmsTab(alarms: List<Alarm>, hardAlarmId: Long?, padding: PaddingValues, onOpenAlarm: (Long) -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
-    val alarms by container.timeStore.alarms.collectAsStateWithLifecycle()
     // Разрешения могли выдать в настройках Android — проверяем при каждом возвращении
     var canNotify by remember { mutableStateOf(true) }
     var canFullScreen by remember { mutableStateOf(true) }
@@ -239,7 +240,11 @@ private fun AlarmsTab(padding: PaddingValues, onOpenAlarm: (Long) -> Unit) {
         val now = ZonedDateTime.now()
         alarms.filter { it.enabled }.minOfOrNull { it.nextRing(now) }?.let { Duration.between(now, it) }
     }
-    val nextText = next?.let { untilText(it) } ?: stringResource(R.string.time_no_alarms_on)
+    val nextText = when {
+        hardAlarmId != null && alarms.any { it.id == hardAlarmId } -> stringResource(R.string.time_hard_active)
+        next != null -> untilText(next)
+        else -> stringResource(R.string.time_no_alarms_on)
+    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -275,6 +280,7 @@ private fun AlarmsTab(padding: PaddingValues, onOpenAlarm: (Long) -> Unit) {
             items(alarms, key = { it.id }) { alarm ->
                 AlarmCard(
                     alarm = alarm,
+                    enabled = alarm.enabled || alarm.id == hardAlarmId,
                     onClick = { onOpenAlarm(alarm.id) },
                     onToggle = { container.alarmController.setEnabled(alarm.id, it) },
                 )
@@ -301,9 +307,9 @@ private fun untilText(left: Duration): String {
 }
 
 @Composable
-private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
+private fun AlarmCard(alarm: Alarm, enabled: Boolean, onClick: () -> Unit, onToggle: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val faded = if (alarm.enabled) colors.onSurface else colors.outline
+    val faded = if (enabled) colors.onSurface else colors.outline
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -325,7 +331,7 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
         }
         if (alarm.hard) Icon(Icons.Outlined.Extension, stringResource(R.string.time_hard), tint = faded, modifier = Modifier.padding(end = 8.dp).size(20.dp))
         if (alarm.snooze) Icon(Icons.Outlined.Snooze, stringResource(R.string.time_snooze), tint = faded, modifier = Modifier.padding(end = 12.dp).size(20.dp))
-        Switch(checked = alarm.enabled, onCheckedChange = onToggle)
+        Switch(checked = enabled, onCheckedChange = onToggle)
     }
 }
 

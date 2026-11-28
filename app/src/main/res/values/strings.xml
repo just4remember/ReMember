@@ -975,6 +975,7 @@
     <string name="time_need_notifications">Без уведомлений будильник не сможет звонить</string>
     <string name="time_need_full_screen">Разрешите показ на весь экран, иначе будильник не сможет открыться поверх экрана блокировки</string>
     <string name="time_no_alarms_on">Нет включённых будильников</string>
+    <string name="time_hard_active">Усиленный будильник активен</string>
     <string name="time_rings_in">Зазвонит через %1$s</string>
     <plurals name="time_hours">
         <item quantity="one">%1$d час</item>
@@ -1014,7 +1015,7 @@
     <string name="time_snooze_hint">Кнопка «Отложить» на экране будильника</string>
     <string name="time_snooze_minutes">На %1$d минут</string>
     <string name="time_hard">Усиленный</string>
-    <string name="time_hard_setting_hint">Будильник выключается только после того, как слово угадано. Если не играть, он зазвонит снова</string>
+    <string name="time_hard_setting_hint">После отключения звонка откроется игра. Если не играть, будильник зазвонит снова. Его можно выключить в списке будильников</string>
     <string name="time_try_game">Попробовать игру</string>
     <string name="time_again_after">Повторный звонок, если не играть</string>
     <plurals name="time_again_minutes">

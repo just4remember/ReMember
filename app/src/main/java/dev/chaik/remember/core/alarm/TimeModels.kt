@@ -26,7 +26,7 @@ data class Alarm(
     /** Можно отложить на [snoozeMinutes] минут. */
     val snooze: Boolean = false,
     val snoozeMinutes: Int = 10,
-    /** Усиленный: выключается только игрой. */
+    /** Усиленный: выключение с экрана звонка открывает игру. */
     val hard: Boolean = false,
     /** Усиленный: через сколько минут бездействия в игре звонок повторится. */
     val againMinutes: Int = 5,
@@ -101,6 +101,7 @@ data class RingSession(
     val startedAt: Long = 0,
 ) {
     val hard: Boolean get() = kind == RingKind.ALARM && alarm?.hard == true
+    val hardAlarmId: Long? get() = if (hard) alarm?.id else null
     val canSnooze: Boolean get() = kind == RingKind.ALARM && alarm?.snooze == true && !again && game == null
 }
 

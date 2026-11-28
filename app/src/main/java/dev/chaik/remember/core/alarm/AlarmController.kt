@@ -31,20 +31,25 @@ class AlarmController(
         schedule(alarm)
     }
 
+    @Synchronized
     fun delete(id: Long) {
         store.deleteAlarm(id)
         scheduler.cancel(AlarmKey.Ring(id))
         scheduler.cancel(AlarmKey.Snooze(id))
+        if (store.session.value?.hardAlarmId == id) finish()
     }
 
+    @Synchronized
     fun setEnabled(id: Long, enabled: Boolean) {
         val alarm = store.alarm(id) ?: return
-        save(alarm.copy(enabled = enabled))
-        // Выключили — отложенный звонок тоже не нужен
-        if (!enabled) {
-            store.alarm(id)?.let { store.saveAlarm(it.copy(snoozeAt = null)) }
-            scheduler.cancel(AlarmKey.Snooze(id))
+        if (enabled) {
+            save(alarm.copy(enabled = true))
+            return
         }
+
+        save(alarm.copy(enabled = false, snoozeAt = null))
+        scheduler.cancel(AlarmKey.Snooze(id))
+        if (store.session.value?.hardAlarmId == id) finish()
     }
 
     /** Почему будильники ставятся заново. */
@@ -60,6 +65,7 @@ class AlarmController(
     }
 
     /** Поставить всё заново. Звонок, пропущенный из-за выключенного телефона, прозвучит сейчас. */
+    @Synchronized
     fun rescheduleAll(reason: Reschedule = Reschedule.STARTUP) {
         val now = System.currentTimeMillis()
         store.alarms.value.forEach { alarm ->
@@ -120,8 +126,8 @@ class AlarmController(
     }
 
     fun onSnoozeEnd(id: Long) {
-        val alarm = store.alarm(id) ?: return
-        if (alarm.snoozeAt != null) store.saveAlarm(alarm.copy(snoozeAt = null))
+        val alarm = store.alarm(id)?.takeIf { it.snoozeAt != null } ?: return
+        store.saveAlarm(alarm.copy(snoozeAt = null))
         ring(alarm)
     }
 
@@ -198,7 +204,7 @@ class AlarmController(
         if (store.session.value?.game != null) armAgain()
     }
 
-    /** Игра пройдена или проиграна, экран закрыт — будильник выключен. */
+    /** Завершить звонок и отменить повтор усиленного будильника. */
     fun finish() {
         store.session.value?.dreamDraft?.trim()?.takeIf { it.isNotEmpty() }?.let(onDreamWritten)
         store.setSession(null)

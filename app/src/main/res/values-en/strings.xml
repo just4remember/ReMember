@@ -920,6 +920,7 @@
     <string name="time_need_notifications">Without notifications the alarm can\'t ring</string>
     <string name="time_need_full_screen">Allow full-screen display, otherwise the alarm cannot open over the lock screen</string>
     <string name="time_no_alarms_on">No alarms on</string>
+    <string name="time_hard_active">Hard alarm is active</string>
     <string name="time_rings_in">Rings in %1$s</string>
     <plurals name="time_hours">
         <item quantity="one">%1$d hour</item>
@@ -955,7 +956,7 @@
     <string name="time_snooze_hint">Snooze button on the alarm screen</string>
     <string name="time_snooze_minutes">For %1$d minutes</string>
     <string name="time_hard">Hard alarm</string>
-    <string name="time_hard_setting_hint">The alarm turns off only after the word is guessed. If you do not play, it rings again</string>
+    <string name="time_hard_setting_hint">Dismissing the alarm opens a game. If you do not play, the alarm rings again. You can turn it off in the alarm list</string>
     <string name="time_try_game">Try the game</string>
     <string name="time_again_after">Ring again if you stop playing</string>
     <plurals name="time_again_minutes">
