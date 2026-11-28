@@ -409,6 +409,7 @@ private fun TextBlockField(
             onTextLayout = { layout = it },
             modifier = Modifier
                 .fillMaxWidth()
+                .editorSelectionMenu(block, state)
                 .bringIntoViewRequester(bringIntoView)
                 .focusRequester(block.focusRequester)
                 .onFocusChanged {

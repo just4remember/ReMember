@@ -11,9 +11,9 @@ data class SpoilerSpan(override val range: IntRange, val content: IntRange, val 
 /** `[подпись](адрес)`. */
 data class LinkSpan(override val range: IntRange, val label: IntRange, val url: String) : InlineSpan
 
-/** Жирный, курсив или зачёркнутый: [marker] символов разметки с каждой стороны. */
-data class StyleSpan(override val range: IntRange, val kind: Kind, val marker: Int) : InlineSpan {
-    enum class Kind { BOLD, ITALIC, STRIKE }
+/** Оформление текста: длины открывающего и закрывающего маркеров могут различаться. */
+data class StyleSpan(override val range: IntRange, val kind: Kind, val marker: Int, val closingMarker: Int = marker) : InlineSpan {
+    enum class Kind { BOLD, ITALIC, STRIKE, UNDERLINE }
 }
 
 /** Горизонтальная черта: строка только из подчёркиваний, не меньше трёх. */
@@ -39,6 +39,7 @@ object InlineSpans {
     private val Strike = wrapped("~~")
     private val ItalicUnderscore = wrapped("_")
     private val ItalicStar = wrapped("*")
+    internal val Underline = Regex("""<u>([^\n]+?)</u>""")
 
     // Только с протоколом: обычный текст в скобках вроде [1](см. выше) ссылкой не станет. ![]() — это фото
     internal val Link = Regex("""(?<!!)\[([^\]\n]+)]\(([a-zA-Z][a-zA-Z0-9+.-]*:[^)\s]+)\)""")
@@ -69,7 +70,10 @@ object InlineSpans {
             CheckboxSpan(start..it.range.last, it.groups[2]!!.range, it.groupValues[3] != " ")
         }
         val rules = Rule.findAll(text).map { RuleSpan(it.range) }
-        return (links + spoilers + styles + boxes + rules).toList()
+        val underlined = Underline.findAll(text).map {
+            StyleSpan(it.range, StyleSpan.Kind.UNDERLINE, MarkdownFormatting.UNDERLINE_OPEN.length, MarkdownFormatting.UNDERLINE_CLOSE.length)
+        }
+        return (links + spoilers + styles + underlined + boxes + rules).toList()
     }
 
     /** Отметить пункт или снять отметку. */

@@ -18,13 +18,15 @@ enum class LineStyle(val prefix: String) {
  * значение поля и возвращают новое, ничего не меняя сами.
  */
 object MarkdownFormatting {
+    internal const val UNDERLINE_OPEN = "<u>"
+    internal const val UNDERLINE_CLOSE = "</u>"
 
     /**
      * Обернуть выделение в [marker] (`**` — жирный, `_` — курсив) или снять обёртку.
      * Разметка — только на слова целиком: выделение дотягивается до краёв слов, а курсор
      * посреди слова оборачивает всё слово. Вне слова вставляет пару маркеров и ставит курсор между ними.
      */
-    fun toggleWrap(value: TextFieldValue, marker: String): TextFieldValue {
+    fun toggleWrap(value: TextFieldValue, marker: String, closing: String = marker): TextFieldValue {
         val text = value.text
         var start = value.selection.min
         var end = value.selection.max
@@ -33,12 +35,24 @@ object MarkdownFormatting {
         val before = text.substring(0, start)
         val after = text.substring(end)
 
-        if (before.endsWith(marker) && after.startsWith(marker)) {
-            val newText = before.dropLast(marker.length) + text.substring(start, end) + after.drop(marker.length)
+        if (before.endsWith(marker) && after.startsWith(closing)) {
+            val newText = before.dropLast(marker.length) + text.substring(start, end) + after.drop(closing.length)
             return TextFieldValue(newText, TextRange(start - marker.length, end - marker.length))
         }
-        val newText = before + marker + text.substring(start, end) + marker + after
+        val newText = before + marker + text.substring(start, end) + closing + after
         return TextFieldValue(newText, TextRange(start + marker.length, end + marker.length))
+    }
+
+    /** Выделенный текст становится отдельным абзацем. */
+    fun makeParagraph(value: TextFieldValue): TextFieldValue {
+        val text = value.text
+        val selected = text.substring(value.selection.min, value.selection.max).trim()
+        if (selected.isEmpty()) return value
+        val before = text.substring(0, value.selection.min).trimEnd(' ', '\t')
+        val after = text.substring(value.selection.max).trimStart(' ', '\t')
+        val left = if (before.isNotEmpty() && !before.endsWith('\n')) "$before\n" else before
+        val right = if (after.isNotEmpty() && !after.startsWith('\n')) "\n$after" else after
+        return TextFieldValue(left + selected + right, TextRange(left.length, left.length + selected.length))
     }
 
     /** Черта отдельной строкой после строки с курсором; курсор — на новую строку под ней. */

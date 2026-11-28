@@ -17,6 +17,7 @@ object MarkdownPreview {
             // Спрятанное не должно открыться в карточке, а у ссылки важна только подпись
             .replace(InlineSpans.Spoiler, HIDDEN)
             .replace(InlineSpans.Link, "$1")
+            .replace(InlineSpans.Underline, "$1")
             .replace(linePrefix, "")
             .replace(inlineMarkers, "")
             .replace(blankLines, "\n")

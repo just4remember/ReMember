@@ -94,6 +94,8 @@
     <string name="editor_revert_correction">Вернуть набранное слово</string>
     <string name="editor_bold">Жирный</string>
     <string name="editor_italic">Курсив</string>
+    <string name="editor_underline">Подчёркнутый</string>
+    <string name="editor_paragraph">Абзац</string>
     <string name="editor_strike">Зачёркнутый</string>
     <string name="editor_rule">Черта</string>
     <string name="editor_spoiler">Спойлер</string>

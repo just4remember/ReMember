@@ -32,6 +32,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.HourglassBottom
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Snooze
@@ -41,9 +45,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +79,7 @@ import dev.chaik.remember.feature.time.world.WorldClockTab
 import dev.chaik.remember.core.settings.LocalAppSettings
 import dev.chaik.remember.core.settings.weekDays
 import dev.chaik.remember.core.ui.components.ScreenScaffold
+import dev.chaik.remember.core.ui.components.SegmentStrip
 import dev.chaik.remember.core.ui.primaryCornerModifier
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
@@ -89,11 +92,11 @@ import java.util.Locale
 @Serializable
 data object TimeRoute : NavKey
 
-private enum class TimeTab(val label: Int) {
-    ALARMS(R.string.time_tab_alarms),
-    TIMER(R.string.time_tab_timer),
-    STOPWATCH(R.string.time_tab_stopwatch),
-    WORLD(R.string.time_tab_world),
+private enum class TimeTab(val label: Int, val icon: ImageVector) {
+    ALARMS(R.string.time_tab_alarms, Icons.Outlined.Alarm),
+    TIMER(R.string.time_tab_timer, Icons.Outlined.HourglassBottom),
+    STOPWATCH(R.string.time_tab_stopwatch, Icons.Outlined.Timer),
+    WORLD(R.string.time_tab_world, Icons.Outlined.Public),
 }
 
 /** «Время»: будильники, таймер, секундомер и мировое время — вкладки листаются и свайпом вбок. */
@@ -103,6 +106,10 @@ fun TimeScreen(onBack: (() -> Unit)?, onOpenAlarm: (Long) -> Unit, onOpenWidgets
     val scope = rememberCoroutineScope()
     // Тап по виджету часов — сразу на мировое время
     val container = LocalContext.current.appContainer
+    val alarms by container.timeStore.alarms.collectAsStateWithLifecycle()
+    val timer by container.timeStore.timer.collectAsStateWithLifecycle()
+    val stopwatch by container.timeStore.stopwatch.collectAsStateWithLifecycle()
+    val anyAlarmEnabled = remember(alarms) { alarms.any { it.enabled } }
     val openRequest by container.openRequests.collectAsStateWithLifecycle()
     LaunchedEffect(openRequest) {
         if (openRequest == OpenTarget.WorldClock) {
@@ -124,20 +131,21 @@ fun TimeScreen(onBack: (() -> Unit)?, onOpenAlarm: (Long) -> Unit, onOpenWidgets
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            SingleChoiceSegmentedButtonRow(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                TimeTab.entries.forEach { entry ->
-                    SegmentedButton(
-                        selected = pager.currentPage == entry.ordinal,
-                        onClick = { scope.launch { pager.animateScrollToPage(entry.ordinal) } },
-                        shape = SegmentedButtonDefaults.itemShape(entry.ordinal, TimeTab.entries.size),
-                        icon = {},
-                    ) { Text(stringResource(entry.label), maxLines = 1) }
-                }
-            }
+            SegmentStrip(
+                items = TimeTab.entries,
+                pager = pager,
+                label = { stringResource(it.label) },
+                icon = { it.icon },
+                showDroplet = false,
+                showActivity = { tab ->
+                    when (tab) {
+                        TimeTab.ALARMS -> anyAlarmEnabled
+                        TimeTab.TIMER -> timer.running
+                        TimeTab.STOPWATCH -> stopwatch.running
+                        TimeTab.WORLD -> false
+                    }
+                },
+            )
             val bottom = PaddingValues(bottom = padding.calculateBottomPadding())
             HorizontalPager(
                 state = pager,

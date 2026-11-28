@@ -283,7 +283,7 @@ private fun PlaceCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val content = if (main) colors.onPrimaryContainer else colors.onSurface
+    val content = colors.onSurface
     val name = place.city?.name(russian) ?: stringResource(R.string.world_clock_local)
     Column(
         modifier = modifier
@@ -293,7 +293,7 @@ private fun PlaceCard(
             .background(
                 when {
                     dropTarget -> Color.Transparent
-                    main -> colors.primaryContainer
+                    main -> colors.surfaceContainerHigh
                     else -> colors.surfaceContainer
                 },
             )

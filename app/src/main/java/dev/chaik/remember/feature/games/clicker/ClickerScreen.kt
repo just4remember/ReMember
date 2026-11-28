@@ -93,6 +93,7 @@ import dev.chaik.remember.core.settings.LocalAppSettings
 import dev.chaik.remember.core.ui.LocalTabVisible
 import dev.chaik.remember.core.ui.components.BackGestureLock
 import dev.chaik.remember.core.ui.components.ScreenScaffold
+import dev.chaik.remember.core.ui.components.SegmentStrip
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
 

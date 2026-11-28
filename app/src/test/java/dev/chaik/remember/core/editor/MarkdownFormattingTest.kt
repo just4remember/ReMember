@@ -27,6 +27,25 @@ class MarkdownFormattingTest {
     }
 
     @Test
+    fun `подчёркивание добавляется снимается и не выводит теги в превью`() {
+        val selected = v("это «слово» тут")
+        val marked = MarkdownFormatting.toggleWrap(selected, "<u>", "</u>")
+        assertValue("это <u>«слово»</u> тут", marked)
+        assertEquals(selected, MarkdownFormatting.toggleWrap(marked, "<u>", "</u>"))
+        val span = InlineSpans.find(marked.text).filterIsInstance<StyleSpan>().single()
+        assertEquals(StyleSpan.Kind.UNDERLINE, span.kind)
+        assertEquals(4, span.closingMarker)
+        assertEquals("это слово тут", MarkdownPreview.plain(marked.text))
+    }
+
+    @Test
+    fun `выделение превращается в абзац без лишних пустых строк`() {
+        val paragraph = MarkdownFormatting.makeParagraph(v("до «текст» после"))
+        assertValue("до\n«текст»\nпосле", paragraph)
+        assertEquals(paragraph, MarkdownFormatting.makeParagraph(paragraph))
+    }
+
+    @Test
     fun `список включается для всех выделенных строк и выключается`() {
         val on = MarkdownFormatting.toggleLineStyle(v("«хлеб\nмолоко»"), LineStyle.Bullet)
         assertEquals("- хлеб\n- молоко", on.text)

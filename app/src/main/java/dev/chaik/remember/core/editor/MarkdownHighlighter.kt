@@ -154,13 +154,14 @@ class MarkdownHighlighter(
                 StyleSpan.Kind.BOLD -> SpanStyle(fontWeight = FontWeight.Bold)
                 StyleSpan.Kind.ITALIC -> SpanStyle(fontStyle = FontStyle.Italic)
                 StyleSpan.Kind.STRIKE -> SpanStyle(textDecoration = TextDecoration.LineThrough)
+                StyleSpan.Kind.UNDERLINE -> SpanStyle(textDecoration = TextDecoration.Underline)
             }
             val start = span.range.first
             val end = span.range.last + 1
             addStyle(look, start, end)
             val markers = if (showMarkers || span.range in active) marker else HiddenMarkup
             addStyle(markers, start, start + span.marker)
-            addStyle(markers, end - span.marker, end)
+            addStyle(markers, end - span.closingMarker, end)
         }
 
         // Ссылки раньше спойлеров: ссылка под спойлером тоже должна быть скрыта

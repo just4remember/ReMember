@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
+import androidx.compose.material.icons.outlined.FormatUnderlined
 import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.HorizontalRule
 import androidx.compose.material.icons.outlined.Link
@@ -47,6 +48,9 @@ val EditorToolbarHeight = 52.dp
 enum class EditorTool(val icon: ImageVector, @param:StringRes val label: Int, val apply: (EditorState) -> Unit) {
     Bold(Icons.Outlined.FormatBold, R.string.editor_bold, { it.format { v -> MarkdownFormatting.toggleWrap(v, "**") } }),
     Italic(Icons.Outlined.FormatItalic, R.string.editor_italic, { it.format { v -> MarkdownFormatting.toggleWrap(v, "_") } }),
+    Underline(Icons.Outlined.FormatUnderlined, R.string.editor_underline, {
+        it.format { v -> MarkdownFormatting.toggleWrap(v, MarkdownFormatting.UNDERLINE_OPEN, MarkdownFormatting.UNDERLINE_CLOSE) }
+    }),
     Strike(Icons.Outlined.StrikethroughS, R.string.editor_strike, { it.format { v -> MarkdownFormatting.toggleWrap(v, "~~") } }),
     Spoiler(Icons.Outlined.VisibilityOff, R.string.editor_spoiler, { it.format { v -> MarkdownFormatting.toggleWrap(v, "||") } }),
     Link(Icons.Outlined.Link, R.string.editor_link, { it.linkDialogOpen = true }),
@@ -57,9 +61,15 @@ enum class EditorTool(val icon: ImageVector, @param:StringRes val label: Int, va
     Rule(Icons.Outlined.HorizontalRule, R.string.editor_rule, { it.format(MarkdownFormatting::insertRule) }),
 }
 
-/** Кнопки в сохранённом порядке; новые (появившиеся позже) — в конец. */
-fun editorTools(saved: List<String>): List<EditorTool> =
-    (saved.mapNotNull { name -> EditorTool.entries.firstOrNull { it.name == name } } + EditorTool.entries).distinct()
+/** Кнопки в сохранённом порядке; при первом появлении подчёркивание ставится после курсива. */
+fun editorTools(saved: List<String>): List<EditorTool> {
+    val tools = (saved.mapNotNull { name -> EditorTool.entries.firstOrNull { it.name == name } } + EditorTool.entries).distinct()
+    if (EditorTool.Underline.name in saved) return tools
+    return tools.toMutableList().apply {
+        remove(EditorTool.Underline)
+        add(indexOf(EditorTool.Italic) + 1, EditorTool.Underline)
+    }
+}
 
 /** Панель над клавиатурой: отмена и повтор, фото и оформление текста. */
 @Composable

@@ -13,7 +13,6 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,7 +56,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -65,9 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -109,7 +105,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -121,7 +116,6 @@ data object RaskobkiRoute : NavKey
 private val CellShape = RoundedCornerShape(10.dp)
 private val CellSpacing = 4.dp
 private const val WEEKS_IN_GRID = 6
-private val SWIPE_THRESHOLD = 48.dp
 
 /** Сайт игры: выпуски, которых нет в приложении, имя и аватар. */
 internal fun openRaskobkiSite(context: Context, path: String = "") = openRaskobkiLink(context, "https://raskobki.app/$path")
@@ -246,10 +240,6 @@ fun RaskobkiScreen(
                 ready = ready,
                 modifier = Modifier.weight(1f),
                 onOpen = { onOpenDay(day) },
-                onSwipe = { step ->
-                    val target = pager.currentPage + step
-                    if (target in 0 until days) scope.launch { pager.animateScrollToPage(target) }
-                },
             )
         }
     }
@@ -377,7 +367,7 @@ private fun DaySwitcher(pager: PagerState, onBack: () -> Unit, onForward: () -> 
 }
 
 @Composable
-private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwipe: (Int) -> Unit) {
+private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     val repository = LocalContext.current.appContainer.raskobki
     val load by produceState<RaskobkiLoad?>(null, day) { value = repository.puzzle(day) }
     val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
@@ -391,25 +381,10 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
     }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.toPx() }
-    val swipe by rememberUpdatedState(onSwipe)
     RaskobkiCard(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            // Сама карточка не едет, но свайп по ней тоже меняет день
-            .pointerInput(Unit) {
-                var dragged = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragEnd = {
-                        if (abs(dragged) > threshold) swipe(if (dragged < 0) 1 else -1)
-                    },
-                ) { change, amount ->
-                    change.consume()
-                    dragged += amount
-                }
-            }
             .clickable(enabled = ready, onClick = onOpen),
     ) {
         // Кнопка всегда внизу карточки: длинный текст прокручивается над ней

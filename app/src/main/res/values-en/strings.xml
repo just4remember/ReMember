@@ -94,6 +94,8 @@
     <string name="editor_revert_correction">Restore the typed word</string>
     <string name="editor_bold">Bold</string>
     <string name="editor_italic">Italic</string>
+    <string name="editor_underline">Underline</string>
+    <string name="editor_paragraph">Paragraph</string>
     <string name="editor_strike">Strikethrough</string>
     <string name="editor_rule">Divider</string>
     <string name="editor_spoiler">Spoiler</string>
