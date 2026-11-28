@@ -32,6 +32,13 @@ internal class LocalWordDictionary(private val context: Context) : WordDictionar
 
     fun forRound(hash: String?): WordDictionary = cached(hash) ?: bundled
 
+    fun archiveLabelForRound(hash: String?): String? {
+        if (hash == null || cached(hash) == null) return null
+        val metadata = settings.all
+        val version = metadata["version"] as? Long
+        return if (metadata["sha256"] == hash && version != null && version > 0) "v$version" else hash.takeLast(6)
+    }
+
     override fun isWord(word: String): Boolean = forRound(currentHash()).isWord(word)
     override fun randomAnswer(random: Random): String = forRound(currentHash()).randomAnswer(random)
 

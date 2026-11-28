@@ -7,7 +7,7 @@ import androidx.core.content.edit
 import dev.chaik.remember.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -24,29 +24,32 @@ internal class WordDictionaryUpdater(
     private val updateLock = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun check() {
-        if (BuildConfig.DICTIONARY_BASE_URL.isBlank()) return
-        scope.launch {
-            if (!context.getSystemService(UserManager::class.java).isUserUnlocked) return@launch
-            if (!updateLock.tryLock()) return@launch
-            try {
-                refreshIfDue()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("WordDictionary", "Не удалось обновить словарь", e)
-            } finally {
-                updateLock.unlock()
-            }
+    fun check(manual: Boolean = false) = scope.async {
+        if (BuildConfig.DICTIONARY_BASE_URL.isBlank() ||
+            !context.getSystemService(UserManager::class.java).isUserUnlocked
+        ) return@async DictionaryRefreshResult.FAILED
+
+        if (!updateLock.tryLock()) return@async DictionaryRefreshResult.BUSY
+        try {
+            refreshIfDue(manual && BuildConfig.DEBUG)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("WordDictionary", "Не удалось обновить словарь", e)
+            DictionaryRefreshResult.FAILED
+        } finally {
+            updateLock.unlock()
         }
     }
 
-    private fun refreshIfDue() {
+    private fun refreshIfDue(manual: Boolean): DictionaryRefreshResult {
         val versionUrl = endpoint(BuildConfig.DICTIONARY_VERSION_PATH)
         val interval = TimeUnit.HOURS.toMillis(BuildConfig.DICTIONARY_CHECK_INTERVAL_HOURS.toLong())
         val now = System.currentTimeMillis()
         val previous = prefs.getLong("lastAttempt", 0)
-        if (prefs.getString("versionUrl", null) == versionUrl && now - previous in 0 until interval) return
+        if (!manual && prefs.getString("versionUrl", null) == versionUrl && now - previous in 0 until interval) {
+            return DictionaryRefreshResult.CURRENT
+        }
         prefs.edit(commit = true) {
             putLong("lastAttempt", now)
             putString("versionUrl", versionUrl)
@@ -55,12 +58,13 @@ internal class WordDictionaryUpdater(
         val metadata = json.decodeFromString<DictionaryMetadata>(get(versionUrl, 8 * 1024).toString(Charsets.UTF_8))
         require(metadata.version > 0 && metadata.size in 1..DictionaryArchive.MAX_ARCHIVE)
         require(DictionaryArchive.isHash(metadata.sha256))
-        if (dictionary.hasVersion(metadata.version, metadata.sha256)) return
+        if (dictionary.hasVersion(metadata.version, metadata.sha256)) return DictionaryRefreshResult.CURRENT
 
         val archive = get(endpoint(BuildConfig.DICTIONARY_DOWNLOAD_PATH) + "?version=${metadata.version}", metadata.size)
         require(archive.size == metadata.size)
         val words = DictionaryArchive.parseVerified(archive, metadata.sha256)
         dictionary.install(metadata.version, metadata.sha256, archive, words)
+        return DictionaryRefreshResult.UPDATED
     }
 
     private fun endpoint(path: String): String =
@@ -81,6 +85,8 @@ internal class WordDictionaryUpdater(
         }
     }
 }
+
+internal enum class DictionaryRefreshResult { UPDATED, CURRENT, BUSY, FAILED }
 
 @Serializable
 private data class DictionaryMetadata(val version: Long, val sha256: String, val size: Int)

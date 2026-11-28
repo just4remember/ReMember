@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_dictionary_bundled">Built-in</string>
+    <string name="game_dictionary_refresh">Update words</string>
+    <string name="game_dictionary_updated">Dictionary updated for new rounds</string>
+    <string name="game_dictionary_current">The latest dictionary is already installed</string>
+    <string name="game_dictionary_busy">Dictionary check already in progress</string>
+    <string name="game_dictionary_failed">Could not update the dictionary</string>
+    <string name="game_dictionary_new_round">New game</string>
+    <string name="game_dictionary_answer">Answer: %1$s</string>
+    <string name="game_dictionary_archive">Dictionary: %1$s</string>
+</resources>

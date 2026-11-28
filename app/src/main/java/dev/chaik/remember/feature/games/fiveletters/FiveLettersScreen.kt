@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,24 +32,35 @@ fun FiveLettersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val store = container.gamesStore
     val dictionary = container.wordDictionary
     var game by remember { mutableStateOf(store.fiveLetters ?: dictionary.newRound()) }
+    var round by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(container) { container.wordDictionaryUpdater.check() }
 
-    ScreenScaffold(title = stringResource(R.string.game_title), modifier = modifier, onBack = onBack) { padding ->
-        WordGameScreen(
-            state = game,
-            onChange = {
-                game = it
-                store.fiveLetters = it
-            },
-            onDone = {
-                game = dictionary.newRound()
-                store.fiveLetters = game
-            },
-            mode = WordGameMode.FREE,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
-        )
+    fun startNewRound() {
+        game = dictionary.newRound()
+        store.fiveLetters = game
+        round++
+    }
+
+    ScreenScaffold(
+        title = stringResource(R.string.game_title),
+        modifier = modifier,
+        onBack = onBack,
+        actions = { FiveLettersDebugActions(game, ::startNewRound) },
+    ) { padding ->
+        key(round) {
+            WordGameScreen(
+                state = game,
+                onChange = {
+                    game = it
+                    store.fiveLetters = it
+                },
+                onDone = ::startNewRound,
+                mode = WordGameMode.FREE,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            )
+        }
     }
 }

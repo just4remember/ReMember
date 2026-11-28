@@ -153,7 +153,7 @@ fun WordGameScreen(
 
     fun press(key: Char) {
         if (!settled) return
-        if (gameHaptics) haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
+        if (gameHaptics) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         when (key) {
             KeyEnter -> {
                 val (next, problem) = game.submit(state)

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_dictionary_bundled">Встроенный</string>
+    <string name="game_dictionary_refresh">Обновить слова</string>
+    <string name="game_dictionary_updated">Словарь обновлён для следующих партий</string>
+    <string name="game_dictionary_current">Последняя версия словаря уже скачана</string>
+    <string name="game_dictionary_busy">Словарь уже проверяется</string>
+    <string name="game_dictionary_failed">Не удалось обновить словарь</string>
+    <string name="game_dictionary_new_round">Новая игра</string>
+    <string name="game_dictionary_answer">Загадано: %1$s</string>
+    <string name="game_dictionary_archive">Словарь: %1$s</string>
+</resources>
