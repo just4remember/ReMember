@@ -109,7 +109,6 @@ fun WordGameScreen(
 ) {
     val container = LocalContext.current.appContainer
     val dictionary = container.wordDictionary
-    LaunchedEffect(container) { container.wordDictionaryUpdater.check() }
     val game = remember(dictionary, state.dictionaryHash) { WordGame(dictionary.forRound(state.dictionaryHash)) }
     val haptics = LocalHapticFeedback.current
     val gameHaptics = LocalAppSettings.current.gameHaptics
