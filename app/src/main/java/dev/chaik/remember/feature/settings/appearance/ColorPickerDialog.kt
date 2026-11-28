@@ -46,7 +46,7 @@ private const val MIN_LIGHTNESS = 0.25f
 private const val MAX_LIGHTNESS = 0.75f
 
 /**
- * Свой акцентный цвет: оттенок, насыщенность, светлота — тремя полосами,
+ * Свой цвет: оттенок, насыщенность, светлота — тремя полосами,
  * или код вида #5B6CF0. Сверху — образец.
  */
 @Composable
@@ -58,6 +58,7 @@ fun ColorPickerDialog(
     /** Пределы светлоты: для акцента — середина, для подложек виджетов можно и тёмные. */
     minLightness: Float = MIN_LIGHTNESS,
     maxLightness: Float = MAX_LIGHTNESS,
+    preview: (@Composable (Color) -> Unit)? = null,
 ) {
     val start = FloatArray(3).also { ColorUtils.colorToHSL(initial.toInt(), it) }
     var hue by remember { mutableFloatStateOf(start[0]) }
@@ -74,13 +75,17 @@ fun ColorPickerDialog(
         title = { Text(title ?: stringResource(R.string.appearance_custom_color)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.releaseFocus()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(color),
-                )
+                if (preview != null) {
+                    preview(color)
+                } else {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(color),
+                    )
+                }
                 GradientSlider(
                     value = hue / 360f,
                     colors = (0..6).map { hsl(it * 60f, 0.85f, 0.5f) },

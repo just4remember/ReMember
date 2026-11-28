@@ -113,7 +113,7 @@ fun MapScreen(onBack: (() -> Unit)?, modifier: Modifier = Modifier, placeId: Lon
     val cities by maps.cities.collectAsState()
     val offlineOnly by maps.offlineOnly.collectAsState()
     val download by maps.download.collectAsState()
-    val dark = isDarkTheme(LocalAppSettings.current.theme)
+    val dark = isDarkTheme(LocalAppSettings.current)
     val haptics = LocalHapticFeedback.current
 
     var editing by remember { mutableStateOf<Place?>(null) }

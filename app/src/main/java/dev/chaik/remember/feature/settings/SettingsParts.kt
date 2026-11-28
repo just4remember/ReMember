@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.chaik.remember.R
 
 // Общие детали страниц настроек: карточка, заголовок группы, строки с выключателем и выбором.
 
@@ -120,6 +126,9 @@ fun <T> SettingsDropdown(
     itemHint: (T) -> String? = { null },
     /** Заголовок группы перед пунктом (например, «Светлые»); null — пункт продолжает текущую группу. */
     groupTitle: (T) -> String? = { null },
+    menuModifier: Modifier = Modifier,
+    itemScheme: @Composable (T) -> ColorScheme? = { null },
+    removeItem: (T) -> (() -> Unit)? = { null },
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.first == selected }?.second.orEmpty()
@@ -135,7 +144,7 @@ fun <T> SettingsDropdown(
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = menuModifier) {
             options.forEach { (value, label) ->
                 groupTitle(value)?.let { title ->
                     Text(
@@ -145,7 +154,17 @@ fun <T> SettingsDropdown(
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                     )
                 }
+                val scheme = itemScheme(value)
+                val remove = removeItem(value)
                 DropdownMenuItem(
+                    modifier = if (scheme == null) Modifier else Modifier
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(scheme.background),
+                    colors = if (scheme == null) MenuDefaults.itemColors() else MenuDefaults.itemColors(
+                        textColor = scheme.onBackground,
+                        trailingIconColor = scheme.onBackground,
+                    ),
                     text = {
                         val style = itemStyle(value) ?: LocalTextStyle.current
                         Column(Modifier.padding(vertical = 4.dp)) {
@@ -159,7 +178,20 @@ fun <T> SettingsDropdown(
                             }
                         }
                     },
-                    trailingIcon = if (value == selected) ({ Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                    trailingIcon = if (value == selected || remove != null) ({
+                        val tint = scheme?.onBackground ?: MaterialTheme.colorScheme.primary
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (value == selected) Icon(Icons.Outlined.Check, null, tint = tint)
+                            if (remove != null) {
+                                IconButton(onClick = {
+                                    expanded = false
+                                    remove()
+                                }) {
+                                    Icon(Icons.Outlined.Delete, stringResource(R.string.action_delete_named, label), tint = tint)
+                                }
+                            }
+                        }
+                    }) else null,
                     onClick = {
                         expanded = false
                         onSelect(value)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -93,7 +94,6 @@ data object PersonalizationRoute : NavKey
 fun PersonalizationScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val store = LocalContext.current.appContainer.settings
     val settings = LocalAppSettings.current
-    var pickingColor by remember { mutableStateOf(false) }
 
     ScreenScaffold(title = stringResource(R.string.settings_personalization), modifier = modifier, onBack = onBack) { padding ->
         Column(
@@ -104,55 +104,8 @@ fun PersonalizationScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 24.dp)
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsGroupTitle(stringResource(R.string.appearance_theme))
-            val lightGroup = stringResource(R.string.appearance_theme_group_light)
-            val darkGroup = stringResource(R.string.appearance_theme_group_dark)
-            SettingsDropdown(
-                selected = settings.theme,
-                options = listOf(
-                    ThemeMode.SYSTEM to stringResource(R.string.appearance_theme_system),
-                    ThemeMode.LIGHT to stringResource(R.string.appearance_theme_light),
-                    ThemeMode.SOLARIZED_LIGHT to stringResource(R.string.appearance_theme_solarized_light),
-                    ThemeMode.TOKYO_NIGHT_LIGHT to stringResource(R.string.appearance_theme_tokyo_night_light),
-                    ThemeMode.DARK to stringResource(R.string.appearance_theme_dark),
-                    ThemeMode.AMOLED to stringResource(R.string.appearance_theme_amoled),
-                    ThemeMode.ONE_DARK to stringResource(R.string.appearance_theme_one_dark),
-                    ThemeMode.NIGHT_OWL to stringResource(R.string.appearance_theme_night_owl),
-                ),
-                onSelect = { mode -> store.update { it.copy(theme = mode) } },
-                // «Как в системе» сверху без группы, дальше — светлые и тёмные
-                groupTitle = { mode ->
-                    when (mode) {
-                        ThemeMode.LIGHT -> lightGroup
-                        ThemeMode.DARK -> darkGroup
-                        else -> null
-                    }
-                },
-            )
-
-            SettingsGroupTitle(stringResource(R.string.appearance_accent))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AccentColor.entries.filter { it != AccentColor.CUSTOM }.forEach { accent ->
-                    AccentSwatch(accent, selected = settings.accent == accent) { store.update { it.copy(accent = accent) } }
-                }
-                // Свой цвет: кружок этого цвета с пипеткой, тап — палитра
-                CustomSwatch(Color(settings.customAccent), selected = settings.accent == AccentColor.CUSTOM) { pickingColor = true }
-            }
-            if (settings.theme.isPalette) {
-                Text(
-                    text = stringResource(R.string.appearance_accent_palette_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            } else if (settings.accent == AccentColor.WALLPAPER) {
-                Text(
-                    text = stringResource(R.string.appearance_accent_wallpaper_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-            }
+            ThemeSettings()
+            AccentSettings()
 
             SettingsGroupTitle(stringResource(R.string.appearance_font))
             // Каждый шрифт показан им самим — и в поле, и в списке
@@ -285,17 +238,58 @@ fun PersonalizationScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AccentSettings() {
+    val store = LocalContext.current.appContainer.settings
+    val settings = LocalAppSettings.current
+    val editingCustomTheme = settings.theme == ThemeMode.CUSTOM
+    val saved = settings.selectedSavedTheme
+    val selectedAccent = when {
+        saved != null -> AccentColor.entries.firstOrNull { it != AccentColor.CUSTOM && it.argb == saved.accent }
+            ?: AccentColor.CUSTOM
+        editingCustomTheme -> settings.customThemeAccent
+        else -> settings.accent
+    }
+    val customColor = if (editingCustomTheme) settings.customThemeAccentColor else settings.customAccent
+    val pickerColor = if (saved != null && selectedAccent == AccentColor.CUSTOM) saved.accent ?: customColor else customColor
+    val automaticLabel = if (editingCustomTheme) stringResource(R.string.appearance_accent_automatic) else null
+    var pickingColor by remember(settings.theme, saved?.id) { mutableStateOf(false) }
+    SettingsGroupTitle(stringResource(R.string.appearance_accent))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AccentColor.entries.filter { it != AccentColor.CUSTOM }.forEach { accent ->
+            AccentSwatch(accent, selected = selectedAccent == accent, automaticLabel = automaticLabel) {
+                store.update { it.withAccent(accent) }
+            }
+        }
+        CustomSwatch(Color(pickerColor), selected = selectedAccent == AccentColor.CUSTOM) { pickingColor = true }
+    }
+    val hint = when {
+        editingCustomTheme && selectedAccent == AccentColor.WALLPAPER -> R.string.appearance_accent_automatic_hint
+        settings.theme.isPalette -> R.string.appearance_accent_palette_hint
+        !editingCustomTheme && selectedAccent == AccentColor.WALLPAPER -> R.string.appearance_accent_wallpaper_hint
+        else -> null
+    }
+    if (hint != null) {
+        Text(
+            text = stringResource(hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
     if (pickingColor) {
         ColorPickerDialog(
-            initial = settings.customAccent,
+            initial = pickerColor,
             onPick = { argb ->
-                store.update { it.copy(accent = AccentColor.CUSTOM, customAccent = argb) }
+                store.update { it.withAccent(AccentColor.CUSTOM, argb) }
                 pickingColor = false
             },
             onDismiss = { pickingColor = false },
         )
     }
-
 }
 
 /** Линия под заменой Т9: вид, толщина, непрозрачность и образец. Ползунки сохраняются по отпусканию. */
@@ -432,7 +426,7 @@ private fun CustomSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
 
 /** Кружок цвета; «из обоев» — радужный с картинкой. */
 @Composable
-private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> Unit) {
+private fun AccentSwatch(accent: AccentColor, selected: Boolean, automaticLabel: String?, onClick: () -> Unit) {
     val color = accent.preview()
     val background = if (color != null) {
         Modifier.background(color)
@@ -449,7 +443,8 @@ private fun AccentSwatch(accent: AccentColor, selected: Boolean, onClick: () -> 
             .clickable(onClick = onClick),
     ) {
         when {
-            selected -> Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            selected -> Icon(Icons.Outlined.Check, automaticLabel.takeIf { color == null }, tint = Color.White, modifier = Modifier.size(22.dp))
+            color == null && automaticLabel != null -> Icon(Icons.Outlined.AutoAwesome, automaticLabel, tint = Color.White, modifier = Modifier.size(20.dp))
             color == null -> Icon(Icons.Outlined.Wallpaper, null, tint = Color.White, modifier = Modifier.size(20.dp))
         }
     }

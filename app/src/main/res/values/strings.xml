@@ -171,6 +171,9 @@
     <string name="today_go_today">К сегодняшнему дню</string>
     <string name="action_ok">Готово</string>
     <string name="action_cancel">Отмена</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_delete_named">Удалить «%1$s»</string>
     <string name="action_remove">Убрать</string>
 
     <!-- День: оценка и теги -->
@@ -886,9 +889,23 @@
     <string name="appearance_theme_amoled">AMOLED</string>
     <string name="appearance_theme_one_dark" translatable="false">One Dark</string>
     <string name="appearance_theme_night_owl" translatable="false">Night Owl</string>
+    <string name="appearance_theme_custom">Своя тема</string>
+    <string name="appearance_theme_save">Сохранить тему</string>
+    <string name="appearance_theme_name">Название темы</string>
+    <string name="appearance_theme_group_saved">Сохранённые</string>
+    <string name="appearance_theme_delete_title">Удалить тему?</string>
+    <string name="appearance_theme_delete_message">Тема «%1$s» будет удалена из списка.</string>
+    <string name="appearance_theme_background">Цвет фона</string>
+    <string name="appearance_theme_text">Цвет текста</string>
+    <string name="appearance_theme_text_auto">Автоцвет текста</string>
+    <string name="appearance_theme_text_contrast">Оттенок текста скорректирован для читаемости</string>
+    <string name="appearance_theme_preview_card">Карточка</string>
+    <string name="appearance_theme_preview_button">Кнопка</string>
     <string name="appearance_theme_solarized_light" translatable="false">Solarized Light</string>
     <string name="appearance_theme_tokyo_night_light" translatable="false">Tokyo Night Light</string>
     <string name="appearance_accent">Акцентный цвет</string>
+    <string name="appearance_accent_automatic">Автоматический акцент</string>
+    <string name="appearance_accent_automatic_hint">Акцент подбирается по цвету фона темы</string>
     <string name="appearance_accent_wallpaper_hint">Цвета подбираются по обоям телефона (Material You) и меняются вместе с ними. Палитру можно выбрать в настройках обоев Samsung, пункт «Палитра цветов»</string>
     <string name="appearance_accent_palette_hint">Первый кружок соответствует собственному акценту темы. Остальные меняют только основной цвет, фон и карточки остаются от темы</string>
     <string name="appearance_custom_color">Свой цвет</string>

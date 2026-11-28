@@ -6,6 +6,7 @@ import dev.chaik.remember.core.data.StreakRules
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.serialization.Serializable
 
 /** Настройки приложения (Профиль и Персонализация). Язык хранит сам Android — см. [AppLanguage]. */
 data class AppSettings(
@@ -17,6 +18,12 @@ data class AppSettings(
     val accent: AccentColor = AccentColor.WALLPAPER,
     /** Свой акцентный цвет (ARGB), когда выбран [AccentColor.CUSTOM]. */
     val customAccent: Long = 0xFF5B6CF0,
+    val customThemeBackground: Long = 0xFF202A40,
+    val customThemeText: Long? = null,
+    val customThemeAccent: AccentColor = AccentColor.WALLPAPER,
+    val customThemeAccentColor: Long = 0xFF5B6CF0,
+    val savedThemes: List<SavedTheme> = emptyList(),
+    val selectedSavedThemeId: String? = null,
     /** Кнопки в нижних углах — слева, веер мастеркнопки раскрывается вправо. */
     val leftHanded: Boolean = false,
     val backSwipe: BackSwipe = BackSwipe.RIGHT_TO_LEFT,
@@ -86,7 +93,35 @@ data class AppSettings(
     val raskobkiResults: Boolean = true,
 ) {
     val streakRules: StreakRules get() = StreakRules(streakPauses, streakSpare)
+    val selectedSavedTheme: SavedTheme?
+        get() = if (theme == ThemeMode.CUSTOM) savedThemes.firstOrNull { it.id == selectedSavedThemeId } else null
+    val customThemeAccentArgb: Long?
+        get() = if (customThemeAccent == AccentColor.CUSTOM) customThemeAccentColor else customThemeAccent.argb
+
+    internal fun withAccent(selection: AccentColor, pickedColor: Long? = null): AppSettings {
+        val saved = selectedSavedTheme
+        return when {
+            saved != null -> {
+                val color = if (selection == AccentColor.CUSTOM) pickedColor ?: saved.accent else selection.argb
+                copy(savedThemes = savedThemes.map { if (it.id == saved.id) it.copy(accent = color) else it })
+            }
+            theme == ThemeMode.CUSTOM -> copy(
+                customThemeAccent = selection,
+                customThemeAccentColor = pickedColor ?: customThemeAccentColor,
+            )
+            else -> copy(accent = selection, customAccent = pickedColor ?: customAccent)
+        }
+    }
 }
+
+@Serializable
+data class SavedTheme(
+    val id: String,
+    val name: String,
+    val background: Long,
+    val text: Long? = null,
+    val accent: Long? = null,
+)
 
 /**
  * Тема. ONE_DARK, NIGHT_OWL, SOLARIZED_LIGHT и TOKYO_NIGHT_LIGHT — готовые палитры со своими цветами; выбранный акцент меняет у них только основной цвет.
@@ -101,6 +136,7 @@ enum class ThemeMode {
     NIGHT_OWL,
     SOLARIZED_LIGHT,
     TOKYO_NIGHT_LIGHT,
+    CUSTOM,
     ;
 
     /** Палитра со своими цветами: «из обоев» для неё означает родной акцент темы. */

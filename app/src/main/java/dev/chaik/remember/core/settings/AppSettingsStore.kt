@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import dev.chaik.remember.core.data.StreakPause
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlinx.serialization.json.Json
 
 /** Настройки в SharedPreferences: читаются мгновенно при запуске, до открытия базы. */
 class AppSettingsStore(context: Context) {
@@ -32,6 +33,14 @@ class AppSettingsStore(context: Context) {
             theme = enumOr(prefs.getString("theme", null), d.theme),
             accent = enumOr(prefs.getString("accent", null), d.accent),
             customAccent = prefs.getLong("custom_accent", d.customAccent),
+            customThemeBackground = prefs.getLong("custom_theme_background", d.customThemeBackground),
+            customThemeText = prefs.getLong("custom_theme_text", -1L).takeIf { it >= 0L },
+            customThemeAccent = enumOr(prefs.getString("custom_theme_accent", null), d.customThemeAccent),
+            customThemeAccentColor = prefs.getLong("custom_theme_accent_color", d.customThemeAccentColor),
+            savedThemes = prefs.getString("saved_themes", null)?.let { encoded ->
+                runCatching { themeJson.decodeFromString<List<SavedTheme>>(encoded) }.getOrNull()
+            }.orEmpty(),
+            selectedSavedThemeId = prefs.getString("selected_saved_theme_id", null),
             leftHanded = prefs.getBoolean("left_handed", d.leftHanded),
             backSwipe = enumOr(prefs.getString("back_swipe", null), d.backSwipe),
             spoilerStyle = enumOr(prefs.getString("spoiler_style", null), d.spoilerStyle),
@@ -80,6 +89,13 @@ class AppSettingsStore(context: Context) {
         putString("theme", s.theme.name)
         putString("accent", s.accent.name)
         putLong("custom_accent", s.customAccent)
+        putLong("custom_theme_background", s.customThemeBackground)
+        val customText = s.customThemeText
+        if (customText == null) remove("custom_theme_text") else putLong("custom_theme_text", customText)
+        putString("custom_theme_accent", s.customThemeAccent.name)
+        putLong("custom_theme_accent_color", s.customThemeAccentColor)
+        putString("saved_themes", themeJson.encodeToString(s.savedThemes))
+        putString("selected_saved_theme_id", s.selectedSavedThemeId)
         putBoolean("left_handed", s.leftHanded)
         putString("back_swipe", s.backSwipe.name)
         putString("spoiler_style", s.spoilerStyle.name)
@@ -131,5 +147,6 @@ class AppSettingsStore(context: Context) {
 
     private companion object {
         const val PREFS = "settings"
+        val themeJson = Json { ignoreUnknownKeys = true }
     }
 }

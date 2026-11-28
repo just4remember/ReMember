@@ -165,6 +165,9 @@
     <string name="today_go_today">Go to today</string>
     <string name="action_ok">Done</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_delete_named">Delete “%1$s”</string>
     <string name="action_remove">Remove</string>
 
     <!-- Day: rating and tags -->
@@ -836,7 +839,21 @@
     <string name="appearance_theme_light">Light</string>
     <string name="appearance_theme_dark">Dark</string>
     <string name="appearance_theme_amoled">AMOLED</string>
+    <string name="appearance_theme_custom">Custom theme</string>
+    <string name="appearance_theme_save">Save theme</string>
+    <string name="appearance_theme_name">Theme name</string>
+    <string name="appearance_theme_group_saved">Saved</string>
+    <string name="appearance_theme_delete_title">Delete theme?</string>
+    <string name="appearance_theme_delete_message">“%1$s” will be removed from the list.</string>
+    <string name="appearance_theme_background">Background color</string>
+    <string name="appearance_theme_text">Text color</string>
+    <string name="appearance_theme_text_auto">Automatic text color</string>
+    <string name="appearance_theme_text_contrast">The text shade was adjusted for readability</string>
+    <string name="appearance_theme_preview_card">Card</string>
+    <string name="appearance_theme_preview_button">Button</string>
     <string name="appearance_accent">Accent color</string>
+    <string name="appearance_accent_automatic">Automatic accent</string>
+    <string name="appearance_accent_automatic_hint">The accent is based on the theme’s background color</string>
     <string name="appearance_accent_wallpaper_hint">Colors are picked from the phone’s wallpaper (Material You) and change along with it. On Samsung the palette can be chosen in the wallpaper settings under “Color palette”</string>
     <string name="appearance_accent_palette_hint">The first circle is the theme’s own accent. The others change only the main color, the background and cards stay from the theme</string>
     <string name="appearance_custom_color">Custom color</string>

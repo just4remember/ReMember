@@ -45,22 +45,8 @@ fun ReMemberTheme(content: @Composable () -> Unit) {
     } else {
         remember { AppSettings() }
     }
-    val dark = isDarkTheme(settings.theme)
-
-    val preset = settings.accent.argb
-    val base = when {
-        settings.accent == AccentColor.CUSTOM -> accentScheme(Color(settings.customAccent), dark)
-        preset == null -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> accentScheme(Color(preset), dark)
-    }
-    val colorScheme = when (settings.theme) {
-        ThemeMode.AMOLED -> base.amoled()
-        ThemeMode.ONE_DARK -> oneDarkScheme().withAccent(chosenAccent(settings))
-        ThemeMode.NIGHT_OWL -> nightOwlScheme().withAccent(chosenAccent(settings))
-        ThemeMode.SOLARIZED_LIGHT -> solarizedLightScheme().withAccent(chosenAccent(settings), dark = false)
-        ThemeMode.TOKYO_NIGHT_LIGHT -> tokyoNightLightScheme().withAccent(chosenAccent(settings), dark = false)
-        else -> base
-    }.accentEverywhere()
+    val dark = isDarkTheme(settings)
+    val colorScheme = appColorScheme(settings, dark)
 
     // Значки строки состояния и навигации — под тему приложения, а не системы
     val activity = LocalActivity.current as? ComponentActivity
@@ -78,14 +64,47 @@ fun ReMemberTheme(content: @Composable () -> Unit) {
     }
 }
 
+@Composable
+internal fun appColorScheme(settings: AppSettings, dark: Boolean): ColorScheme {
+    val context = LocalContext.current
+    return when (settings.theme) {
+        ThemeMode.CUSTOM -> {
+            val saved = settings.selectedSavedTheme
+            val background = saved?.background ?: settings.customThemeBackground
+            val text = if (saved == null) settings.customThemeText else saved.text
+            val accent = if (saved == null) settings.customThemeAccentArgb else saved.accent
+            remember(background, text, accent) {
+                customBackgroundScheme(Color(background), text?.let(::Color), accent?.let(::Color))
+            }
+        }
+        ThemeMode.ONE_DARK -> oneDarkScheme().withAccent(chosenAccent(settings))
+        ThemeMode.NIGHT_OWL -> nightOwlScheme().withAccent(chosenAccent(settings))
+        ThemeMode.SOLARIZED_LIGHT -> solarizedLightScheme().withAccent(chosenAccent(settings), dark = false)
+        ThemeMode.TOKYO_NIGHT_LIGHT -> tokyoNightLightScheme().withAccent(chosenAccent(settings), dark = false)
+        else -> {
+            val accent = chosenAccent(settings)
+            val base = when {
+                accent != null -> accentScheme(accent, dark)
+                dark -> dynamicDarkColorScheme(context)
+                else -> dynamicLightColorScheme(context)
+            }
+            if (settings.theme == ThemeMode.AMOLED) base.amoled() else base
+        }
+    }.accentEverywhere()
+}
+
 private object SilentHaptics : HapticFeedback {
     override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
 }
 
 /** Тёмная ли тема сейчас — для цвета значков в строке состояния. */
 @Composable
-fun isDarkTheme(mode: ThemeMode): Boolean = when (mode) {
+fun isDarkTheme(settings: AppSettings): Boolean = when (settings.theme) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.CUSTOM -> {
+        val background = settings.selectedSavedTheme?.background ?: settings.customThemeBackground
+        contrastingContent(Color(background)) == Color.White
+    }
     ThemeMode.LIGHT, ThemeMode.SOLARIZED_LIGHT, ThemeMode.TOKYO_NIGHT_LIGHT -> false
     ThemeMode.DARK, ThemeMode.AMOLED, ThemeMode.ONE_DARK, ThemeMode.NIGHT_OWL -> true
 }
@@ -99,7 +118,7 @@ fun AccentColor.preview(): Color? = argb?.let(::Color)
  * серые с едва заметным оттенком акцента, как в Material You: со стандартными нейтральными
  * Material, чуть сиреневыми, тёплые акценты (коричневый, оранжевый) смотрелись чужеродно.
  */
-private fun accentScheme(seed: Color, dark: Boolean): ColorScheme {
+internal fun accentScheme(seed: Color, dark: Boolean): ColorScheme {
     val hsl = FloatArray(3).also { ColorUtils.colorToHSL(seed.toArgb(), it) }
     fun tone(lightness: Float, saturation: Float = hsl[1], hueShift: Float = 0f) =
         Color(ColorUtils.HSLToColor(floatArrayOf((hsl[0] + hueShift + 360f) % 360f, saturation.coerceIn(0f, 1f), lightness)))
