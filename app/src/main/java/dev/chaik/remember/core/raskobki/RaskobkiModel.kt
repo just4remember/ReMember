@@ -1,5 +1,7 @@
 package dev.chaik.remember.core.raskobki
 
+import dev.chaik.remember.BuildConfig
+
 import java.net.URLDecoder
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -288,7 +290,7 @@ fun firestoreFields(fields: JsonObject?): JsonObject =
 
 /** Выпуск из JSON; null — выпуск в незнакомом виде, такой открывается на сайте. */
 /** Где игра хранит картинки выпусков. */
-const val CARD_ART_HOST = "https://firebasestorage.googleapis.com/v0/b/raskobki.firebasestorage.app/"
+const val CARD_ART_HOST = BuildConfig.RASKOBKI_ART_PREFIX
 
 fun parseRaskobkiPuzzle(data: JsonObject): RaskobkiPuzzle? = runCatching {
     if (data["isReal"]?.jsonPrimitive?.booleanOrNull != true) return null

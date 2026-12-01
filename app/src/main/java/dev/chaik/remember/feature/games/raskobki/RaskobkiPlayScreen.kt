@@ -137,7 +137,7 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
         load = result
         // Такой выпуск приложение показать не умеет — его открывает сайт
         if (result is RaskobkiLoad.OnlyOnSite) {
-            openRaskobkiSite(context, "play/$day")
+            openRaskobkiDay(context, day)
             onBack()
         }
     }
@@ -174,16 +174,17 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
         if (!current.c) metrics.opened(puzzle)
     }
     val account by repository.account.collectAsStateWithLifecycle()
-    LaunchedEffect(puzzle.day, account?.uid, current.s) {
-        repository.restoreSolvedAnswers(puzzle, current.s, current.x)
+    val session = remember(account) { repository.session() }
+    LaunchedEffect(puzzle.day, session, current.s) {
+        repository.restoreSolvedAnswers(session, puzzle, current.s, current.x)
     }
 
     // Время идёт, только пока на экране открыта эта вкладка и не открыта справка
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
     val running = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && LocalTabVisible.current && !current.c && !help
-    var elapsed by remember(puzzle.day) { mutableDoubleStateOf(current.e.toDouble()) }
-    LaunchedEffect(running) {
+    var elapsed by remember(puzzle.day, session) { mutableDoubleStateOf(current.e.toDouble()) }
+    LaunchedEffect(session, running) {
         if (!running) return@LaunchedEffect
         var last = SystemClock.elapsedRealtime()
         var saved = last
@@ -197,14 +198,15 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
                     saved = now
                     val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
                     elapsed = maxOf(elapsed, latest.e.toDouble())
-                    repository.save(puzzle.day, latest.copy(e = elapsed.toLong()))
+                    repository.save(session, puzzle, latest.copy(e = elapsed.toLong()))
                 }
             }
         } finally {
             val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
             if (!latest.c) {
-                repository.save(puzzle.day, latest.copy(e = maxOf(latest.e, elapsed.toLong())))
-                repository.push(puzzle)
+                if (repository.save(session, puzzle, latest.copy(e = maxOf(latest.e, elapsed.toLong())))) {
+                    repository.push(session)
+                }
             }
         }
     }
@@ -232,7 +234,7 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
             RaskobkiResult(puzzle, current, onBack, Modifier.padding(padding))
         } else {
             Box(Modifier.fillMaxSize()) {
-                RaskobkiField(puzzle, current, elapsed.toLong(), repository, padding) {
+                RaskobkiField(puzzle, current, elapsed.toLong(), repository, session, padding) {
                     revealFailure = Any()
                 }
                 GameBanner(
@@ -264,6 +266,7 @@ private fun RaskobkiField(
     state: RaskobkiState,
     elapsed: Long,
     repository: RaskobkiRepository,
+    session: RaskobkiRepository.Session,
     padding: PaddingValues,
     onRevealFailure: () -> Unit,
 ) {
@@ -279,7 +282,7 @@ private fun RaskobkiField(
         val latest = repository.progress.value[puzzle.day] ?: state
         if (latest.c || node.id in latest.s) return
         val solved = latest.s + node.id
-        val done = solved.size == puzzle.total
+        val done = puzzle.nodes().all { it.id in solved }
         val updated = latest.copy(
             s = solved,
             rv = if (revealed) latest.rv + node.id else latest.rv,
@@ -288,10 +291,10 @@ private fun RaskobkiField(
             c = done,
             completedAt = if (done) System.currentTimeMillis() else null,
         )
-        repository.save(puzzle.day, updated)
+        if (!repository.save(session, puzzle, updated)) return
         metrics.progress(puzzle, node.id)
         if (done) {
-            repository.complete(puzzle)
+            repository.push(session)
             metrics.completed(puzzle, updated)
         }
     }
@@ -312,7 +315,7 @@ private fun RaskobkiField(
         val node = puzzle.match(raw, state.s)
         if (node != null) {
             solve(node, puzzle.displayAnswer(node, raw), revealed = false)
-            repository.answerAccepted(puzzle, node, raw)
+            repository.answerAccepted(session, puzzle, node, raw)
             input = TextFieldValue()
             message = null
             return
@@ -323,7 +326,7 @@ private fun RaskobkiField(
             selectInput()
             return
         }
-        repository.save(puzzle.day, state.copy(a = (state.a + key).takeLast(MAX_ATTEMPTS), w = state.w + 1, e = elapsed))
+        repository.save(session, puzzle, state.copy(a = (state.a + key).takeLast(MAX_ATTEMPTS), w = state.w + 1, e = elapsed))
         message = R.string.raskobki_wrong
         selectInput()
         scope.launch {
@@ -344,7 +347,9 @@ private fun RaskobkiField(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
-            RaskobkiKicker(stringResource(R.string.raskobki_fragments, state.s.size, puzzle.total))
+            val nodes = remember(puzzle) { puzzle.nodes() }
+            val solvedCount = nodes.count { it.id in state.s }
+            RaskobkiKicker(stringResource(R.string.raskobki_fragments, solvedCount, nodes.size))
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -426,12 +431,12 @@ private fun RaskobkiField(
                     enabled = !revealing,
                     onClick = {
                         if (!peeked) {
-                            repository.save(puzzle.day, state.copy(h = state.h + node.id, e = elapsed))
+                            repository.save(session, puzzle, state.copy(h = state.h + node.id, e = elapsed))
                             hintNode = null
                         } else {
                             revealing = true
                             scope.launch {
-                                val answer = repository.reveal(puzzle, node.id, state.s)
+                                val answer = repository.reveal(session, puzzle, node.id, state.s)
                                 revealing = false
                                 hintNode = null
                                 // Без ответа показать нечего: штрафа нет

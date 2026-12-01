@@ -54,6 +54,26 @@ android {
         val dictionaryInterval = serverConfig.getProperty("dictionary.checkIntervalHours").trim().toInt()
         require(dictionaryInterval > 0) { "dictionary.checkIntervalHours должен быть больше нуля" }
         buildConfigField("int", "DICTIONARY_CHECK_INTERVAL_HOURS", dictionaryInterval.toString())
+
+        mapOf(
+            "RASKOBKI_FIRESTORE_API_URL" to "raskobki.firestoreApiUrl",
+            "RASKOBKI_FIRESTORE_DOCUMENTS" to "raskobki.firestoreDocuments",
+            "RASKOBKI_AUTH_URL" to "raskobki.authUrl",
+            "RASKOBKI_TOKEN_URL" to "raskobki.tokenUrl",
+            "RASKOBKI_FUNCTIONS_URL" to "raskobki.functionsUrl",
+            "RASKOBKI_AUTH_CONTINUE_URL" to "raskobki.authContinueUrl",
+            "RASKOBKI_SITE_URL" to "raskobki.siteUrl",
+            "RASKOBKI_PLAY_PATH" to "raskobki.playPath",
+            "RASKOBKI_ART_PREFIX" to "raskobki.artPrefix",
+            "RASKOBKI_RELEASE_COLLECTION" to "raskobki.releaseCollection",
+            "RASKOBKI_CANONICAL_FUNCTION" to "raskobki.canonicalFunction",
+            "RASKOBKI_PATREON_URL" to "raskobki.patreonUrl",
+            "RASKOBKI_BOOSTY_URL" to "raskobki.boostyUrl",
+        ).forEach { (field, property) ->
+            val value = serverConfig.configString(property)
+            check(value.isNotBlank()) { "Missing server.properties value: $property" }
+            buildConfigField("String", field, "\"$value\"")
+        }
         // Ссылка на сбор средств «Поддержать автора»; пусто — раздела нет
         buildConfigField("String", "SUPPORT_URL", "\"${secrets.configString("support.url")}\"")
         // Сколько отзывов в день можно отправить с телефона; нет значения или оно неверное — 5

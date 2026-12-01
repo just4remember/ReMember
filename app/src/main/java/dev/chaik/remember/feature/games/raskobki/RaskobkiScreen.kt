@@ -1,5 +1,7 @@
 package dev.chaik.remember.feature.games.raskobki
 
+import dev.chaik.remember.BuildConfig
+
 import dev.chaik.remember.core.feedback.openExternalLink
 import dev.chaik.remember.core.ui.components.SkeletonBox
 import androidx.compose.foundation.text.TextAutoSize
@@ -123,11 +125,15 @@ private val CellSpacing = 4.dp
 private const val WEEKS_IN_GRID = 6
 
 /** Сайт игры: выпуски, которых нет в приложении, имя и аватар. */
-internal fun openRaskobkiSite(context: Context, path: String = "") = openRaskobkiLink(context, "https://raskobki.app/$path")
+internal fun openRaskobkiSite(context: Context, path: String = "") =
+    openRaskobkiLink(context, "${BuildConfig.RASKOBKI_SITE_URL}/$path")
+
+internal fun openRaskobkiDay(context: Context, day: LocalDate) =
+    openRaskobkiSite(context, "${BuildConfig.RASKOBKI_PLAY_PATH}/$day")
 
 /** Поддержать автора игры. */
-internal const val RASKOBKI_PATREON = "https://www.patreon.com/cw/Raskobki"
-internal const val RASKOBKI_BOOSTY = "https://boosty.to/raskobki"
+internal const val RASKOBKI_PATREON = BuildConfig.RASKOBKI_PATREON_URL
+internal const val RASKOBKI_BOOSTY = BuildConfig.RASKOBKI_BOOSTY_URL
 
 /** Открыть ссылку в браузере (блокировка приложения при этом не срабатывает). */
 internal fun openRaskobkiLink(context: Context, url: String) = openExternalLink(context, url)
@@ -470,7 +476,7 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
                         Text(stringResource(R.string.game_raskobki_retry), textAlign = TextAlign.Center)
                     }
                     OutlinedButton(
-                        onClick = { openRaskobkiSite(context, "play/$day") },
+                        onClick = { openRaskobkiDay(context, day) },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     ) {

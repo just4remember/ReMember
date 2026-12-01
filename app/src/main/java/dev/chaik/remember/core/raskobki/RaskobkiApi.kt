@@ -1,5 +1,7 @@
 package dev.chaik.remember.core.raskobki
 
+import dev.chaik.remember.BuildConfig
+
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,12 +27,12 @@ data class RaskobkiTokens(val uid: String, val idToken: String, val refreshToken
 /** Запросы к Firebase игры — те же, что делает сайт. Все вызовы блокирующие, запускать на IO. */
 internal object RaskobkiApi {
     private const val API_KEY = "AIzaSyALhiu0gaw4s1gqgwcvu62Ql-QC72jVkEs"
-    private const val DATABASE = "projects/raskobki/databases/raskobki-content/documents"
-    private const val FIRESTORE = "https://firestore.googleapis.com/v1/$DATABASE"
-    private const val AUTH = "https://identitytoolkit.googleapis.com/v1/accounts"
-    private const val TOKEN = "https://securetoken.googleapis.com/v1/token"
-    private const val FUNCTIONS = "https://me-west1-raskobki.cloudfunctions.net"
-    private const val CONTINUE_URL = "https://raskobki.app/?auth=finish&returnTo=%2F"
+    private const val DATABASE = BuildConfig.RASKOBKI_FIRESTORE_DOCUMENTS
+    private val FIRESTORE = "${BuildConfig.RASKOBKI_FIRESTORE_API_URL}/$DATABASE"
+    private const val AUTH = BuildConfig.RASKOBKI_AUTH_URL
+    private const val TOKEN = BuildConfig.RASKOBKI_TOKEN_URL
+    private const val FUNCTIONS = BuildConfig.RASKOBKI_FUNCTIONS_URL
+    private const val CONTINUE_URL = BuildConfig.RASKOBKI_AUTH_CONTINUE_URL
     private const val TIMEOUT_MS = 15_000
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -97,7 +99,7 @@ internal object RaskobkiApi {
             .associate { it.text("name").substringAfterLast('/') to firestoreFields(it["fields"]?.jsonObject) }
     }
 
-    /** Записать документ целиком; updatedAt ставит сервер. */
+    /** Обновить поля клиента с проверкой версии; updatedAt ставит сервер. */
     fun write(path: String, fields: JsonObject, bearer: String, updateTime: String?) {
         val write = buildJsonObject {
             put("update", buildJsonObject {
@@ -110,6 +112,11 @@ internal object RaskobkiApi {
                     put("setToServerValue", "REQUEST_TIME")
                 })
             })
+            if (updateTime != null) {
+                put("updateMask", buildJsonObject {
+                    put("fieldPaths", JsonArray(fields.keys.map(::JsonPrimitive)))
+                })
+            }
             put("currentDocument", buildJsonObject {
                 if (updateTime == null) put("exists", false) else put("updateTime", updateTime)
             })
