@@ -1,28 +1,13 @@
 package dev.chaik.remember.feature.games.clicker
 
 import androidx.compose.foundation.shape.CircleShape
-import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.scrollable
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.AnimatedVisibility
+import dev.chaik.remember.feature.games.GameBanner
 import androidx.compose.material3.FilledTonalIconButton
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -476,48 +461,19 @@ private fun AwayBanner(gain: Double?, onDone: () -> Unit, modifier: Modifier = M
     // Последняя сумма остаётся на экране, пока уведомление уезжает
     var shown by remember { mutableStateOf(0.0) }
     if (gain != null) shown = gain
-    val done by rememberUpdatedState(onDone)
-    val drag = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(gain) {
-        if (gain == null) return@LaunchedEffect
-        drag.snapTo(Offset.Zero)
-        delay(3_000)
-        done()
-    }
-    AnimatedVisibility(
-        visible = gain != null,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = fadeOut() + slideOutVertically { -it / 2 },
+    GameBanner(
+        event = gain,
+        onDismiss = onDone,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         modifier = modifier,
     ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shadowElevation = 3.dp,
-            modifier = Modifier
-                .offset { IntOffset(drag.value.x.roundToInt(), drag.value.y.roundToInt()) }
-                .pointerInput(Unit) {
-                    val far = 48.dp.toPx()
-                    detectDragGestures(
-                        onDragEnd = {
-                            if (drag.value.getDistance() > far) done() else scope.launch { drag.animateTo(Offset.Zero) }
-                        },
-                        onDragCancel = { scope.launch { drag.animateTo(Offset.Zero) } },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            scope.launch { drag.snapTo(drag.value + amount) }
-                        },
-                    )
-                },
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(formatCoinsFull(shown), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(formatCoinsFull(shown), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
         }
     }
 }

@@ -1275,7 +1275,7 @@
     <string name="raskobki_reveal_title">Открыть фрагмент?</string>
     <string name="raskobki_reveal_text">Первая буква: %s. Открыть фрагмент полностью?</string>
     <string name="raskobki_reveal_confirm">Открыть</string>
-    <string name="raskobki_reveal_failed">Не удалось открыть фрагмент. Проверьте интернет или войдите в аккаунт</string>
+    <string name="raskobki_reveal_failed">Не удалось открыть фрагмент. Проверьте соединение и повторите.</string>
     <string name="raskobki_reveals">Показано слов целиком</string>
     <string name="raskobki_open_site">На сайт</string>
     <string name="raskobki_home_title">Находка дня</string>

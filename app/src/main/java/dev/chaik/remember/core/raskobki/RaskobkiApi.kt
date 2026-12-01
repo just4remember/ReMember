@@ -17,7 +17,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** Ответ сервера с ошибкой: код HTTP и текст Firebase, например INVALID_OOB_CODE. */
-class RaskobkiApiException(val code: Int, message: String) : IOException(message)
+class RaskobkiApiException(val code: Int, message: String, val status: String? = null) : IOException(message)
 
 /** Токены аккаунта. */
 data class RaskobkiTokens(val uid: String, val idToken: String, val refreshToken: String, val expiresAt: Long)
@@ -80,7 +80,10 @@ internal object RaskobkiApi {
 
     /** Поля документа в обычном JSON. */
     fun document(path: String, bearer: String? = null): JsonObject =
-        firestoreFields(request("$FIRESTORE/$path", bearer = bearer)["fields"]?.jsonObject)
+        firestoreFields(readDocument(path, bearer)["fields"]?.jsonObject)
+
+    fun readDocument(path: String, bearer: String? = null): JsonObject =
+        request("$FIRESTORE/$path", bearer = bearer)
 
     /** Все документы коллекции [name] внутри [parent]: имя → поля. Запрос тот же, что у сайта. */
     fun collection(parent: String, name: String, bearer: String): Map<String, JsonObject> {
@@ -95,7 +98,7 @@ internal object RaskobkiApi {
     }
 
     /** Записать документ целиком; updatedAt ставит сервер. */
-    fun write(path: String, fields: JsonObject, bearer: String) {
+    fun write(path: String, fields: JsonObject, bearer: String, updateTime: String?) {
         val write = buildJsonObject {
             put("update", buildJsonObject {
                 put("name", "$DATABASE/$path")
@@ -106,6 +109,9 @@ internal object RaskobkiApi {
                     put("fieldPath", "updatedAt")
                     put("setToServerValue", "REQUEST_TIME")
                 })
+            })
+            put("currentDocument", buildJsonObject {
+                if (updateTime == null) put("exists", false) else put("updateTime", updateTime)
             })
         }
         val body = buildJsonObject { put("writes", JsonArray(listOf(write))) }
@@ -163,8 +169,8 @@ internal object RaskobkiApi {
             val code = connection.responseCode
             if (code !in 200..299) {
                 val text = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val error = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonObject?.text("message") }.getOrNull()
-                throw RaskobkiApiException(code, error.orEmpty())
+                val error = runCatching { json.parseToJsonElement(text).jsonObject["error"]?.jsonObject }.getOrNull()
+                throw RaskobkiApiException(code, error?.text("message").orEmpty(), error?.text("status"))
             }
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {

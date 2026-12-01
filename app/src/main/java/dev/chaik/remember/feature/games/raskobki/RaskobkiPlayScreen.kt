@@ -92,6 +92,7 @@ import dev.chaik.remember.core.raskobki.RaskobkiRepository
 import dev.chaik.remember.core.raskobki.RaskobkiState
 import dev.chaik.remember.core.raskobki.RaskobkiText
 import dev.chaik.remember.core.raskobki.attemptKey
+import dev.chaik.remember.feature.games.GameBanner
 import dev.chaik.remember.core.raskobki.isValidAnswer
 import dev.chaik.remember.core.raskobki.normalizeAnswer
 import dev.chaik.remember.core.ui.LocalTabVisible
@@ -105,7 +106,6 @@ import kotlinx.serialization.Serializable
 data class RaskobkiPlayRoute(val day: String) : NavKey
 
 private const val MAX_ATTEMPTS = 32
-private const val HEARTBEAT_MS = 10_000L
 
 /** Выпуск конкретного дня: игра или, если он уже закрыт, результат. */
 @Composable
@@ -168,9 +168,14 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
     val states by repository.progress.collectAsStateWithLifecycle()
     val current = states[puzzle.day] ?: RaskobkiState()
     var help by remember { mutableStateOf(false) }
+    var revealFailure by remember(puzzle.day) { mutableStateOf<Any?>(null) }
     val metrics = LocalContext.current.appContainer.raskobkiMetrics
     LaunchedEffect(puzzle.day) {
         if (!current.c) metrics.opened(puzzle)
+    }
+    val account by repository.account.collectAsStateWithLifecycle()
+    LaunchedEffect(puzzle.day, account?.uid, current.s) {
+        repository.restoreSolvedAnswers(puzzle, current.s, current.x)
     }
 
     // Время идёт, только пока на экране открыта эта вкладка и не открыта справка
@@ -178,16 +183,10 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
     val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
     val running = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && LocalTabVisible.current && !current.c && !help
     var elapsed by remember(puzzle.day) { mutableDoubleStateOf(current.e.toDouble()) }
-    var started by remember(puzzle.day) { mutableStateOf(false) }
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
-        val onServerTime: (Double) -> Unit = { elapsed = it }
-        repository.track(puzzle, if (started) "resume" else "start", elapsedMs = (elapsed * 1000).toLong(), onElapsed = onServerTime)
-        started = true
-        repository.syncTimer(puzzle, active = true, onElapsed = onServerTime)
         var last = SystemClock.elapsedRealtime()
         var saved = last
-        var beat = last
         try {
             while (true) {
                 delay(500)
@@ -197,19 +196,14 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
                 if (now - saved >= 5_000) {
                     saved = now
                     val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
+                    elapsed = maxOf(elapsed, latest.e.toDouble())
                     repository.save(puzzle.day, latest.copy(e = elapsed.toLong()))
-                }
-                if (now - beat >= HEARTBEAT_MS) {
-                    beat = now
-                    repository.syncTimer(puzzle, active = true, onElapsed = onServerTime)
                 }
             }
         } finally {
             val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
-            repository.syncTimer(puzzle, active = false)
             if (!latest.c) {
-                repository.save(puzzle.day, latest.copy(e = elapsed.toLong()))
-                repository.track(puzzle, "pause", elapsedMs = (elapsed * 1000).toLong())
+                repository.save(puzzle.day, latest.copy(e = maxOf(latest.e, elapsed.toLong())))
                 repository.push(puzzle)
             }
         }
@@ -237,7 +231,27 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
         if (current.c) {
             RaskobkiResult(puzzle, current, onBack, Modifier.padding(padding))
         } else {
-            RaskobkiField(puzzle, current, elapsed.toLong(), repository, padding)
+            Box(Modifier.fillMaxSize()) {
+                RaskobkiField(puzzle, current, elapsed.toLong(), repository, padding) {
+                    revealFailure = Any()
+                }
+                GameBanner(
+                    event = revealFailure,
+                    onDismiss = { revealFailure = null },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = padding.calculateTopPadding() + 8.dp)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.raskobki_reveal_failed),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+            }
         }
     }
     if (help) RaskobkiTutorial(onDismiss = { help = false })
@@ -245,7 +259,14 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed: Long, repository: RaskobkiRepository, padding: PaddingValues) {
+private fun RaskobkiField(
+    puzzle: RaskobkiPuzzle,
+    state: RaskobkiState,
+    elapsed: Long,
+    repository: RaskobkiRepository,
+    padding: PaddingValues,
+    onRevealFailure: () -> Unit,
+) {
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var message by remember { mutableStateOf<Int?>(null) }
     var hintNode by remember { mutableStateOf<RaskobkiNode?>(null) }
@@ -255,20 +276,22 @@ private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed:
     val metrics = LocalContext.current.appContainer.raskobkiMetrics
 
     fun solve(node: RaskobkiNode, answer: String, revealed: Boolean) {
-        val solved = state.s + node.id
+        val latest = repository.progress.value[puzzle.day] ?: state
+        if (latest.c || node.id in latest.s) return
+        val solved = latest.s + node.id
         val done = solved.size == puzzle.total
-        val updated = state.copy(
+        val updated = latest.copy(
             s = solved,
-            rv = if (revealed) state.rv + node.id else state.rv,
-            x = state.x + (node.id to answer),
-            e = elapsed,
+            rv = if (revealed) latest.rv + node.id else latest.rv,
+            x = latest.x + (node.id to answer),
+            e = maxOf(latest.e, elapsed),
             c = done,
             completedAt = if (done) System.currentTimeMillis() else null,
         )
         repository.save(puzzle.day, updated)
         metrics.progress(puzzle, node.id)
         if (done) {
-            repository.complete(puzzle, elapsed * 1000)
+            repository.complete(puzzle)
             metrics.completed(puzzle, updated)
         }
     }
@@ -288,14 +311,12 @@ private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed:
         }
         val node = puzzle.match(raw, state.s)
         if (node != null) {
-            val before = state.s
             solve(node, puzzle.displayAnswer(node, raw), revealed = false)
-            repository.answerAccepted(puzzle, node.id, raw, before, elapsed * 1000)
+            repository.answerAccepted(puzzle, node, raw)
             input = TextFieldValue()
             message = null
             return
         }
-        repository.track(puzzle, "answer", input = raw, elapsedMs = elapsed * 1000)
         val key = attemptKey(normalizeAnswer(raw, puzzle.schemaVersion))
         if (key in state.a) {
             message = R.string.raskobki_already_tried
@@ -405,17 +426,16 @@ private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed:
                     enabled = !revealing,
                     onClick = {
                         if (!peeked) {
-                            repository.track(puzzle, "hint", nodeId = node.id, hintType = "peek", elapsedMs = elapsed * 1000)
                             repository.save(puzzle.day, state.copy(h = state.h + node.id, e = elapsed))
                             hintNode = null
                         } else {
                             revealing = true
                             scope.launch {
-                                val answer = repository.reveal(puzzle, node.id, state.s, elapsed * 1000)
+                                val answer = repository.reveal(puzzle, node.id, state.s)
                                 revealing = false
                                 hintNode = null
                                 // Без ответа показать нечего: штрафа нет
-                                if (answer == null) message = R.string.raskobki_reveal_failed
+                                if (answer == null) onRevealFailure()
                                 else solve(node, answer, revealed = true)
                             }
                         }

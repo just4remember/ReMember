@@ -1210,7 +1210,7 @@
     <string name="raskobki_reveal_title">Reveal fragment?</string>
     <string name="raskobki_reveal_text">First letter: %s. Reveal the whole fragment?</string>
     <string name="raskobki_reveal_confirm">Reveal</string>
-    <string name="raskobki_reveal_failed">Couldn\'t reveal the fragment. Check your connection or sign in</string>
+    <string name="raskobki_reveal_failed">Couldn\'t reveal the fragment. Check your connection and try again.</string>
     <string name="raskobki_reveals">Whole words shown</string>
     <string name="raskobki_open_site">To site</string>
     <string name="raskobki_home_title">Find of the day</string>
