@@ -1712,4 +1712,5 @@ The Inter, Nunito and Medeo Sans fonts are distributed under the SIL Open Font L
     <string name="widgets_digital_cities_hint">Up to 3 cities besides the main time. On a widget of 3×2 or larger all clocks form a grid; a small widget shows only the main time</string>
     <string name="widgets_add_city">Add city</string>
     <string name="widgets_remove_city">Remove city</string>
+    <string name="raskobki_open_website">Website</string>
 </resources>

@@ -1787,4 +1787,5 @@
     <string name="widgets_digital_cities_hint">До 3 городов к основному времени. На виджете от 3×2 все часы встают таблицей, на маленьком видно только основное время</string>
     <string name="widgets_add_city">Добавить город</string>
     <string name="widgets_remove_city">Убрать город</string>
+    <string name="raskobki_open_website">На сайт</string>
 </resources>

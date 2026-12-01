@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,13 +37,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -369,7 +374,9 @@ private fun DaySwitcher(pager: PagerState, onBack: () -> Unit, onForward: () -> 
 @Composable
 private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     val repository = LocalContext.current.appContainer.raskobki
-    val load by produceState<RaskobkiLoad?>(null, day) { value = repository.puzzle(day) }
+    var attempt by remember(day) { mutableIntStateOf(0) }
+    var load by remember(repository, day, attempt) { mutableStateOf<RaskobkiLoad?>(null) }
+    LaunchedEffect(repository, day, attempt) { load = repository.puzzle(day) }
     val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
     // Картинка выпуска, как на карточке дня на сайте; скачивается один раз
     var art by remember(puzzle) { mutableStateOf<java.io.File?>(null) }
@@ -385,7 +392,7 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .clickable(enabled = ready, onClick = onOpen),
+            .then(if (ready && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier),
     ) {
         // Кнопка всегда внизу карточки: длинный текст прокручивается над ней
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,15 +440,45 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
             }
             }
             }
-            Button(onClick = onOpen, enabled = ready, modifier = Modifier.fillMaxWidth()) {
-                val label = when {
-                    state?.c == true -> R.string.raskobki_show_result
-                    state?.s.isNullOrEmpty() -> R.string.raskobki_start
-                    else -> R.string.raskobki_continue
+            when (load) {
+                null -> Unit
+                is RaskobkiLoad.Ready -> Button(
+                    onClick = onOpen,
+                    enabled = ready,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val label = when {
+                        state?.c == true -> R.string.raskobki_show_result
+                        state?.s.isNullOrEmpty() -> R.string.raskobki_start
+                        else -> R.string.raskobki_continue
+                    }
+                    Text(stringResource(label))
+                    Spacer(Modifier.size(8.dp))
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
                 }
-                Text(stringResource(label))
-                Spacer(Modifier.size(8.dp))
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
+                RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Button(
+                        onClick = { attempt++ },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    ) {
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.game_raskobki_retry), textAlign = TextAlign.Center)
+                    }
+                    OutlinedButton(
+                        onClick = { openRaskobkiSite(context, "play/$day") },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.raskobki_open_website), textAlign = TextAlign.Center)
+                        Spacer(Modifier.size(6.dp))
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                    }
+                }
             }
         }
     }
