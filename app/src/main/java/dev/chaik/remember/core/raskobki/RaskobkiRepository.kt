@@ -122,14 +122,22 @@ class RaskobkiRepository(context: Context) {
 
     suspend fun puzzle(day: LocalDate): RaskobkiLoad = withContext(Dispatchers.IO) {
         val cached = prefs.getString(puzzleKey(day), null)
-        if (cached != null) {
-            parseRaskobkiPuzzle(json.parseToJsonElement(cached).jsonObject)?.let { return@withContext RaskobkiLoad.Ready(it) }
+        val cachedPuzzle = cached?.let {
+            runCatching { parseRaskobkiPuzzle(json.parseToJsonElement(it).jsonObject) }.getOrNull()
+        }?.takeIf { it.day == day }
+        if (cachedPuzzle?.schemaVersion == PUBLIC_RELEASE_SCHEMA) {
+            return@withContext RaskobkiLoad.Ready(cachedPuzzle)
         }
-        val data = runCatching { RaskobkiApi.document("puzzles_public/$day-q1") }.getOrElse { error ->
+        val data = runCatching { RaskobkiApi.document("releases_public/$day-q1") }.getOrElse { error ->
             val closed = error is RaskobkiApiException && error.code in CLOSED_CODES
-            return@withContext if (closed) RaskobkiLoad.OnlyOnSite else RaskobkiLoad.Failed
+            return@withContext when {
+                closed -> RaskobkiLoad.OnlyOnSite
+                cachedPuzzle != null -> RaskobkiLoad.Ready(cachedPuzzle)
+                else -> RaskobkiLoad.Failed
+            }
         }
-        val puzzle = parseRaskobkiPuzzle(data) ?: return@withContext RaskobkiLoad.OnlyOnSite
+        val puzzle = parseRaskobkiPuzzle(data)?.takeIf { it.schemaVersion == PUBLIC_RELEASE_SCHEMA && it.day == day }
+            ?: return@withContext RaskobkiLoad.OnlyOnSite
         prefs.edit { putString(puzzleKey(day), data.toString()) }
         RaskobkiLoad.Ready(puzzle)
     }

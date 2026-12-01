@@ -281,7 +281,7 @@ private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed:
     fun submit() {
         val raw = input.text.trim()
         if (raw.isEmpty()) return
-        if (!isValidAnswer(raw)) {
+        if (!isValidAnswer(raw, puzzle.schemaVersion)) {
             message = R.string.raskobki_cyrillic
             selectInput()
             return
@@ -289,14 +289,14 @@ private fun RaskobkiField(puzzle: RaskobkiPuzzle, state: RaskobkiState, elapsed:
         val node = puzzle.match(raw, state.s)
         if (node != null) {
             val before = state.s
-            solve(node, raw, revealed = false)
+            solve(node, puzzle.displayAnswer(node, raw), revealed = false)
             repository.answerAccepted(puzzle, node.id, raw, before, elapsed * 1000)
             input = TextFieldValue()
             message = null
             return
         }
         repository.track(puzzle, "answer", input = raw, elapsedMs = elapsed * 1000)
-        val key = attemptKey(normalizeAnswer(raw))
+        val key = attemptKey(normalizeAnswer(raw, puzzle.schemaVersion))
         if (key in state.a) {
             message = R.string.raskobki_already_tried
             selectInput()

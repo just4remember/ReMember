@@ -50,8 +50,33 @@ class RaskobkiModelTest {
 
     @Test
     fun `незнакомый выпуск уходит на сайт`() {
-        assertNull(parse(document(schema = 2)))
+        assertNull(parse(document(schema = 3)))
         assertNull(parse(document(isReal = false)))
+    }
+
+    @Test
+    fun `публичный выпуск схемы 2 проверяет и форматирует ответ как сайт`() {
+        val hash = sha256("ежииж")
+        val data = Json.parseToJsonElement(
+            """{
+                "schemaVersion": 2, "isReal": true, "published": true, "accessPolicy": "public",
+                "releaseKind": "daily", "dayKey": "$day", "date": "$day", "releaseId": "$day-q1",
+                "template": {"root": [{
+                    "nodeId": "inner", "parts": ["Подсказка"], "acceptedHashes": ["$hash"],
+                    "canonicalFormat": {"version":1,"characterCount":5,"uppercase":[0,3],"yo":[0],
+                        "separators":[{"after":3,"value":"-"}]}
+                }]}
+            }""",
+        ).jsonObject
+        val puzzle = checkNotNull(parseRaskobkiPuzzle(firestoreFields(firestoreMap(data))))
+        assertEquals(2L, puzzle.schemaVersion)
+        assertEquals("$day-q1", puzzle.puzzleId)
+        assertEquals(day, puzzle.day)
+        val raw = "  ежи — иж "
+        assertTrue(isValidAnswer(raw, puzzle.schemaVersion))
+        val node = checkNotNull(puzzle.match(raw, emptyList()))
+        assertEquals("inner", node.id)
+        assertEquals("Ёжи-Иж", puzzle.displayAnswer(node, raw))
     }
 
     @Test

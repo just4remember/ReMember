@@ -2,6 +2,7 @@ package dev.chaik.remember.core.raskobki
 
 import java.net.URLDecoder
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -19,6 +20,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -36,8 +38,27 @@ data class RaskobkiNode(
     val parts: List<RaskobkiPart>,
     val hashes: List<String>,
     val firstLetter: String,
+    val canonicalFormat: RaskobkiAnswerFormat? = null,
 ) : RaskobkiPart {
     val children: List<RaskobkiNode> get() = parts.filterIsInstance<RaskobkiNode>()
+}
+
+data class RaskobkiAnswerFormat(
+    val characterCount: Int,
+    val uppercase: Set<Int>,
+    val yo: Set<Int>,
+    val separators: Map<Int, String>,
+) {
+    fun applyTo(normalized: String, raw: String): String {
+        if (normalized.length != characterCount) return raw
+        return buildString {
+            normalized.forEachIndexed { index, letter ->
+                if (index > 0) append(separators[index].orEmpty())
+                val withYo = if (index in yo && letter == 'е') 'ё' else letter
+                append(if (index in uppercase) withYo.uppercaseChar() else withYo)
+            }
+        }
+    }
 }
 
 data class RaskobkiPuzzle(
@@ -54,6 +75,7 @@ data class RaskobkiPuzzle(
     val root: List<RaskobkiPart>,
     /** Картинка выпуска (SVG), как на карточке дня на сайте; null — нет. */
     val cardImage: String? = null,
+    val schemaVersion: Long = 1,
 ) {
     val total: Int get() = nodes().size
 
@@ -65,8 +87,16 @@ data class RaskobkiPuzzle(
 
     /** Скобка, к которой подходит ответ. */
     fun match(raw: String, solved: Collection<String>): RaskobkiNode? {
-        val hash = sha256(normalizeAnswer(raw))
+        val hash = sha256(normalizeAnswer(raw, schemaVersion))
         return ready(solved).firstOrNull { hash in it.hashes }
+    }
+
+    fun displayAnswer(node: RaskobkiNode, raw: String): String {
+        val format = node.canonicalFormat ?: return raw
+        val normalized = normalizeAnswer(raw, schemaVersion)
+        // Маска описывает основное написание, у вариантов ответа оно может отличаться.
+        if (sha256(normalized) != node.hashes.firstOrNull()) return raw
+        return format.applyTo(normalized, raw)
     }
 
     /** Номер скобки по положению в дереве, как на сайте: b0.1. Текста ответа в нём нет. */
@@ -125,12 +155,17 @@ enum class RaskobkiGrade(val roman: String, val min: Int, val title: String, val
     }
 }
 
-fun normalizeAnswer(value: String): String =
-    value.trim().lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ")
+fun normalizeAnswer(value: String, schemaVersion: Long = 1): String =
+    if (schemaVersion == PUBLIC_RELEASE_SCHEMA) {
+        Normalizer.normalize(value, Normalizer.Form.NFKC).lowercase().replace('ё', 'е')
+            .replace(PUBLIC_ANSWER_SEPARATORS, "")
+    } else {
+        value.trim().lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ")
+    }
 
 /** Ответ — русские слова, разделённые пробелом или дефисом. */
-fun isValidAnswer(value: String): Boolean =
-    Regex("^[А-Яа-яЁё]+(?:[ -][А-Яа-яЁё]+)*$").matches(normalizeAnswer(value))
+fun isValidAnswer(value: String, schemaVersion: Long = 1): Boolean =
+    Regex("^[А-Яа-яЁё]+(?:[ -][А-Яа-яЁё]+)*$").matches(normalizeAnswer(value, schemaVersion))
 
 fun sha256(text: String): String =
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
@@ -256,17 +291,28 @@ fun firestoreFields(fields: JsonObject?): JsonObject =
 const val CARD_ART_HOST = "https://firebasestorage.googleapis.com/v0/b/raskobki.firebasestorage.app/"
 
 fun parseRaskobkiPuzzle(data: JsonObject): RaskobkiPuzzle? = runCatching {
-    if (data["schemaVersion"]?.jsonPrimitive?.longOrNull != SCHEMA_VERSION) return null
     if (data["isReal"]?.jsonPrimitive?.booleanOrNull != true) return null
+    val schema = data["schemaVersion"]?.jsonPrimitive?.longOrNull ?: return null
+    val day = LocalDate.parse(data.text("date"))
+    val puzzleId = when (schema) {
+        1L -> data.text("puzzleId").takeIf { it.isNotBlank() } ?: return null
+        PUBLIC_RELEASE_SCHEMA -> {
+            if (data.text("releaseKind") != "daily" || data.text("accessPolicy") != "public" ||
+                data["published"]?.jsonPrimitive?.booleanOrNull != true || data.text("dayKey") != day.toString()
+            ) return null
+            data.text("releaseId").takeIf { it == "$day-q1" } ?: return null
+        }
+        else -> return null
+    }
     // Партнёрский выпуск показывает свои материалы, их у нас нет
     if (data["partnership"].let { it != null && it !is JsonNull }) return null
     val template = data.getValue("template").jsonObject
-    val root = template.getValue("root").jsonArray.map(::parsePart)
+    val root = template.getValue("root").jsonArray.map { parsePart(it, schema) }
     if (root.none { it is RaskobkiNode }) return null
     RaskobkiPuzzle(
-        day = LocalDate.parse(data.text("date")),
-        puzzleId = data.text("puzzleId"),
-        artifactId = data.text("artifactId").ifBlank { data.text("puzzleId") + "-artifact" },
+        day = day,
+        puzzleId = puzzleId,
+        artifactId = data.text("artifactId").ifBlank { "$puzzleId-artifact" },
         contentRevision = data["contentRevision"]?.jsonPrimitive?.longOrNull ?: 1,
         scoringVersion = data["scoringVersion"]?.jsonPrimitive?.longOrNull ?: 1,
         fact = template.text("fact"),
@@ -277,24 +323,47 @@ fun parseRaskobkiPuzzle(data: JsonObject): RaskobkiPuzzle? = runCatching {
         root = root,
         // Только из хранилища игры: другой адрес мы бы и не стали скачивать
         cardImage = data.text("cardImage").takeIf { it.startsWith(CARD_ART_HOST) },
+        schemaVersion = schema,
     )
 }.getOrNull()
 
-private fun parsePart(element: JsonElement): RaskobkiPart {
+private fun parsePart(element: JsonElement, schema: Long): RaskobkiPart {
     if (element is JsonPrimitive) return RaskobkiText(element.content)
     val node = element.jsonObject
     val hashes = node.getValue("acceptedHashes").jsonArray.map { it.jsonPrimitive.content }
     require(hashes.isNotEmpty())
     return RaskobkiNode(
         id = node.text("nodeId").also { require(it.isNotEmpty()) },
-        parts = node.getValue("parts").jsonArray.map(::parsePart),
+        parts = node.getValue("parts").jsonArray.map { parsePart(it, schema) },
         hashes = hashes,
         firstLetter = node.text("firstLetter"),
+        canonicalFormat = (node["canonicalFormat"] as? JsonObject)
+            ?.takeIf { schema == PUBLIC_RELEASE_SCHEMA }?.let(::parseAnswerFormat),
     )
+}
+
+private fun parseAnswerFormat(format: JsonObject): RaskobkiAnswerFormat? {
+    if ((format["version"] as? JsonPrimitive)?.intOrNull != 1) return null
+    val characterCount = (format["characterCount"] as? JsonPrimitive)?.intOrNull ?: return null
+    fun indices(key: String) = (format[key] as? JsonArray).orEmpty().mapNotNull {
+        (it as? JsonPrimitive)?.intOrNull
+    }.toSet()
+    val separators = (format["separators"] as? JsonArray).orEmpty().mapNotNull {
+        val entry = it as? JsonObject ?: return@mapNotNull null
+        val after = (entry["after"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+        after to if (entry.text("value") == "-") "-" else " "
+    }.toMap()
+    return RaskobkiAnswerFormat(characterCount, indices("uppercase"), indices("yo"), separators)
 }
 
 private fun JsonObject.text(key: String): String = (this[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-private const val SCHEMA_VERSION = 1L
+internal const val PUBLIC_RELEASE_SCHEMA = 2L
+// Пробелы и варианты дефиса, которые нормализует RASKOBKI_ANSWER_MODEL на сайте.
+private val PUBLIC_ANSWER_SEPARATORS = Regex(
+    "[\\u0009-\\u000d \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff" +
+        "\\u002d\\u058a\\u05be\\u1400\\u1806\\u2010-\\u2015\\u2e17\\u2e1a\\u2e3a-\\u2e3b" +
+        "\\u2e40\\u301c\\u3030\\u30a0\\ufe31-\\ufe32\\ufe58\\ufe63\\uff0d\\u2212]+",
+)
 private val GRACE_DAY = LocalDate.of(2026, 10, 31)
 private const val GRACE_END = 1793484000000L
