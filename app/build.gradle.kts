@@ -49,6 +49,7 @@ android {
         buildConfigField("String", "LEGAL_TERMS_URL", "\"${serverConfig.configString("legal.termsUrl")}\"")
         buildConfigField("String", "LEGAL_CONSENT_URL", "\"${serverConfig.configString("legal.consentUrl")}\"")
         buildConfigField("String", "DICTIONARY_BASE_URL", "\"${serverConfig.configString("dictionary.baseUrl")}\"")
+        buildConfigField("String", "COSMO_BASE_URL", "\"${serverConfig.configString("cosmo.baseUrl")}\"")
         buildConfigField("String", "DICTIONARY_VERSION_PATH", "\"${serverConfig.configString("dictionary.versionPath")}\"")
         buildConfigField("String", "DICTIONARY_DOWNLOAD_PATH", "\"${serverConfig.configString("dictionary.downloadPath")}\"")
         val dictionaryInterval = serverConfig.getProperty("dictionary.checkIntervalHours").trim().toInt()
@@ -142,6 +143,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     // Картинки выпусков «Ра[скобок]» — SVG
     implementation(libs.coil.svg)
     // Видео в записях: сжатие до 720p при вставке и плеер

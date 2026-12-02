@@ -10,10 +10,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
- * Набор карточек (из assets; позже — ещё и с сервера) и сохранение игры в базе.
+ * Каталог карточек и сохранение игры в базе.
  * База зашифрована и целиком попадает в резервную копию — вместе с ней и прогресс.
  */
 class ClickerStore(private val context: Context, private val dao: GameDao) {
+    private val remoteCatalog = RemoteClickerCatalog(context)
+
     // NaN в энергии — «полная шкала у нового игрока»
     private val json = Json {
         allowSpecialFloatingPointValues = true
@@ -24,8 +26,11 @@ class ClickerStore(private val context: Context, private val dao: GameDao) {
     class Save(val state: ClickerState, val savedAt: Long)
 
     suspend fun catalog(): ClickerCatalog = withContext(Dispatchers.IO) {
-        ClickerCatalog.parse(context.assets.open(CATALOG).bufferedReader().use { it.readText() })
+        remoteCatalog.cached()
+            ?: ClickerCatalog.parse(context.assets.open(CATALOG).bufferedReader().use { it.readText() })
     }
+
+    suspend fun refreshCatalog(): ClickerCatalog? = remoteCatalog.refresh()
 
     /** null — игры ещё не было (или сохранение не читается). */
     suspend fun load(): Save? = dao.clicker()?.let { row ->

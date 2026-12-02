@@ -39,6 +39,7 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
 
     private var backgroundAt: Long? = null
     private var ticking: Job? = null
+    private var catalogRefresh: Job? = null
     private var visible = false
 
     init {
@@ -48,7 +49,10 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
             if (save != null) state = save.state
             engine = e
             save?.let { applyAway(System.currentTimeMillis() - it.savedAt) }
-            if (visible) startTicking()
+            if (visible) {
+                startTicking()
+                refreshCatalog()
+            }
         }
     }
 
@@ -58,6 +62,15 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
         backgroundAt?.let { applyAway(System.currentTimeMillis() - it) }
         backgroundAt = null
         startTicking()
+        refreshCatalog()
+    }
+
+    private fun refreshCatalog() {
+        if (engine == null || catalogRefresh?.isActive == true) return
+        catalogRefresh = viewModelScope.launch {
+            val catalog = store.refreshCatalog() ?: return@launch
+            if (catalog != engine?.catalog) engine = ClickerEngine(catalog)
+        }
     }
 
     /** Экран скрыт (ушли, свернули): остановить доход и сохранить. */
@@ -84,8 +97,7 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
     }
 
     private fun startTicking() {
-        val e = engine ?: return
-        if (ticking?.isActive == true) return
+        if (engine == null || ticking?.isActive == true) return
         ticking = viewModelScope.launch {
             var last = SystemClock.elapsedRealtime()
             var sinceSave = 0L
@@ -94,7 +106,8 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
                 val now = SystemClock.elapsedRealtime()
                 val dt = now - last
                 last = now
-                state = e.play(state, dt / 1000.0 * speed)
+                val currentEngine = engine ?: return@launch
+                state = currentEngine.play(state, dt / 1000.0 * speed)
                 sinceSave += dt
                 if (sinceSave >= AUTOSAVE_MS) {
                     sinceSave = 0

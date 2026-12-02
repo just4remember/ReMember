@@ -264,7 +264,8 @@ fun ChaosTab(viewModel: ClickerViewModel, engine: ClickerEngine, pager: PagerSta
 /** Карточки по две в ряд; в ряду — одной высоты. Тап — окно с подробностями и покупкой. */
 @Composable
 fun CardsGrid(cards: List<CardDef>, viewModel: ClickerViewModel, engine: ClickerEngine, emptyText: Int) {
-    var opened by remember { mutableStateOf<CardDef?>(null) }
+    var opened by remember { mutableStateOf<String?>(null) }
+    val openedCard = opened?.let { engine.catalog.cardsById[it] }
     if (cards.isEmpty()) {
         // Заглушка — сверху по центру
         Text(
@@ -286,16 +287,16 @@ fun CardsGrid(cards: List<CardDef>, viewModel: ClickerViewModel, engine: Clicker
         items(regular.chunked(2), key = { row -> row.first().id }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                 row.forEach { card ->
-                    CardTile(card, viewModel, engine, Modifier.weight(1f).fillMaxHeight()) { opened = card }
+                    CardTile(card, viewModel, engine, Modifier.weight(1f).fillMaxHeight()) { opened = card.id }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         items(boosts, key = { it.id }) { card ->
-            CardTile(card, viewModel, engine, Modifier.fillMaxWidth().height(IntrinsicSize.Min), wide = true) { opened = card }
+            CardTile(card, viewModel, engine, Modifier.fillMaxWidth().height(IntrinsicSize.Min), wide = true) { opened = card.id }
         }
     }
-    opened?.let { card -> CardDialog(card, viewModel, engine, onDismiss = { opened = null }) }
+    openedCard?.let { card -> CardDialog(card, viewModel, engine, onDismiss = { opened = null }) }
 }
 
 /**
@@ -690,17 +691,14 @@ fun GoalReachedDialog(viewModel: ClickerViewModel, engine: ClickerEngine) {
 }
 
 /**
- * Иконка карточки в рамке [box]. Без картинки — иконка категории на подложке (закрытая —
- * красный замок). С картинкой (assets/clicker/images/) — картинка без подложки; закрытая —
- * та же картинка, тусклее, с красным замком поверх. Оверлей (кольца и т. п.) — поверх всего,
- * может выходить за рамку: его обрезает только край карточки.
+ * Иконка категории видна до загрузки картинки. Для закрытой карточки картинка
+ * приглушена и поверх неё показан замок. Оверлей может выходить за рамку.
  */
 @Composable
 private fun CardIcon(card: CardDef, open: Boolean, box: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp, iconSize: androidx.compose.ui.unit.Dp) {
     val colors = MaterialTheme.colorScheme
-    val image = card.image?.takeIf { it.isNotBlank() }
-    var imageFailed by remember(image) { mutableStateOf(false) }
-    val hasImage = image != null && !imageFailed
+    val image = RemoteClickerCatalog.imageUrl(card.image)
+    var imageLoaded by remember(image) { mutableStateOf(false) }
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(box)) {
         Box(
             contentAlignment = Alignment.Center,
@@ -709,29 +707,31 @@ private fun CardIcon(card: CardDef, open: Boolean, box: androidx.compose.ui.unit
                 .clip(RoundedCornerShape(corner))
                 .then(
                     when {
-                        hasImage -> Modifier
+                        imageLoaded -> Modifier
                         open -> Modifier.background(colors.secondaryContainer)
                         else -> Modifier.background(colors.surfaceContainerHighest)
                     },
                 ),
         ) {
-            if (hasImage) {
+            if (!imageLoaded && open) {
+                Icon(categoryIcon(card.category), null, tint = colors.onSecondaryContainer, modifier = Modifier.size(iconSize))
+            }
+            if (image != null) {
                 // Обычный AsyncImage, не Subcompose: карточки меряют высоту заранее, а тот этого не умеет
                 coil3.compose.AsyncImage(
-                    model = "file:///android_asset/clicker/images/$image",
+                    model = image,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     alpha = if (open) 1f else 0.45f,
-                    onError = { imageFailed = true },
+                    onSuccess = { imageLoaded = true },
+                    onError = { imageLoaded = false },
                     modifier = Modifier.fillMaxSize(),
                 )
-            } else if (open) {
-                Icon(categoryIcon(card.category), null, tint = colors.onSecondaryContainer, modifier = Modifier.size(iconSize))
             }
         }
-        card.overlay?.takeIf { it.isNotBlank() && hasImage }?.let { overlay ->
+        RemoteClickerCatalog.imageUrl(card.overlay)?.takeIf { imageLoaded }?.let { overlay ->
             coil3.compose.AsyncImage(
-                model = "file:///android_asset/clicker/images/$overlay",
+                model = overlay,
                 contentDescription = null,
                 alpha = if (open) 1f else 0.45f,
                 // requiredSize — больше рамки: выходит за неё, по центру
