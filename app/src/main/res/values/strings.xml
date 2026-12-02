@@ -1788,4 +1788,5 @@
     <string name="widgets_add_city">Добавить город</string>
     <string name="widgets_remove_city">Убрать город</string>
     <string name="raskobki_open_website">На сайт</string>
+    <string name="raskobki_pending_sync">Прогресс сохранён на телефоне, ожидает синхронизации</string>
 </resources>

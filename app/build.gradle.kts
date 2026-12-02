@@ -56,6 +56,9 @@ android {
         buildConfigField("int", "DICTIONARY_CHECK_INTERVAL_HOURS", dictionaryInterval.toString())
 
         mapOf(
+            "RASKOBKI_ADAPTER_BASE_URL" to "raskobki.adapterBaseUrl",
+            "RASKOBKI_CONFIG_PATH" to "raskobki.configPath",
+            "RASKOBKI_RELEASES_PATH" to "raskobki.releasesPath",
             "RASKOBKI_FIRESTORE_API_URL" to "raskobki.firestoreApiUrl",
             "RASKOBKI_FIRESTORE_DOCUMENTS" to "raskobki.firestoreDocuments",
             "RASKOBKI_AUTH_URL" to "raskobki.authUrl",
@@ -65,7 +68,6 @@ android {
             "RASKOBKI_SITE_URL" to "raskobki.siteUrl",
             "RASKOBKI_PLAY_PATH" to "raskobki.playPath",
             "RASKOBKI_ART_PREFIX" to "raskobki.artPrefix",
-            "RASKOBKI_RELEASE_COLLECTION" to "raskobki.releaseCollection",
             "RASKOBKI_CANONICAL_FUNCTION" to "raskobki.canonicalFunction",
             "RASKOBKI_PATREON_URL" to "raskobki.patreonUrl",
             "RASKOBKI_BOOSTY_URL" to "raskobki.boostyUrl",

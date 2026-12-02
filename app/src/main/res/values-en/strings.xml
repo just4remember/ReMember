@@ -1713,4 +1713,5 @@ The Inter, Nunito and Medeo Sans fonts are distributed under the SIL Open Font L
     <string name="widgets_add_city">Add city</string>
     <string name="widgets_remove_city">Remove city</string>
     <string name="raskobki_open_website">Website</string>
+    <string name="raskobki_pending_sync">Progress saved on this phone, waiting to sync</string>
 </resources>

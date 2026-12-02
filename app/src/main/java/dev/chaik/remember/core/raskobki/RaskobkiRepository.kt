@@ -50,6 +50,9 @@ sealed interface RaskobkiLoad {
     /** Выпуск закрыт или в незнакомом виде: его показывает только сайт. */
     data object OnlyOnSite : RaskobkiLoad
 
+    /** Администратор включил переход на сайт для всех выпусков. */
+    data object WebsiteMode : RaskobkiLoad
+
     /** Нет интернета или сервер не ответил. */
     data object Failed : RaskobkiLoad
 }
@@ -77,6 +80,16 @@ class RaskobkiRepository(context: Context) {
     /** Прогресс по дням вместе с результатами аккаунта. */
     val progress: StateFlow<Map<LocalDate, RaskobkiState>> = _progress
     val account: StateFlow<RaskobkiAccount?> = _account
+
+    private val _pendingReleases = MutableStateFlow(_account.value?.uid?.let(::pendingReleaseIds).orEmpty())
+    val pendingReleases: StateFlow<Set<String>> = _pendingReleases
+
+    private val configLock = Mutex()
+    private val _config = MutableStateFlow(
+        prefs.getString(KEY_CONFIG, null)?.let(::parseConfig) ?: RaskobkiConfig.BuiltIn,
+    )
+    internal val config: StateFlow<RaskobkiConfig> = _config
+    private var nextConfigCheck = 0L
 
     /** false — аккаунт есть, но его результатов ещё нет: решённый выпуск выглядел бы нерешённым. */
     val ready: StateFlow<Boolean> = _ready
@@ -114,6 +127,7 @@ class RaskobkiRepository(context: Context) {
     private val tokenLock = Mutex()
     private var tokens: RaskobkiTokens? = null
     private var syncedAt = 0L
+    private var syncedRoute: RaskobkiProgressRoute? = null
 
     private val resultLock = Mutex()
     private val syncLock = Mutex()
@@ -147,39 +161,67 @@ class RaskobkiRepository(context: Context) {
 
     // ---- Выпуски ----
 
+    private fun parseConfig(data: String): RaskobkiConfig? =
+        runCatching { json.decodeFromString<RaskobkiConfig>(data) }.getOrNull()?.takeIf { it.progressRoute() != null }
+
+    internal suspend fun refreshConfig() = withContext(Dispatchers.IO) {
+        configLock.withLock {
+            if (SystemClock.elapsedRealtime() >= nextConfigCheck && networkMonitor.current().type != NetworkType.NONE) {
+                val data = runCatching { RaskobkiApi.config() }
+                    .onFailure { logAdapterFailure("config", it) }.getOrNull()
+                val updated = data?.let(::parseConfig)
+                if (data != null && updated == null) Log.w(TAG, "adapter config has an unsupported format")
+                if (updated != null) synchronized(this@RaskobkiRepository) {
+                    prefs.edit { putString(KEY_CONFIG, data) }
+                    _config.value = updated
+                }
+                nextConfigCheck = SystemClock.elapsedRealtime() + if (updated != null) CONFIG_REFRESH_MS else SYNC_INTERVAL_MS
+            }
+            _config.value
+        }
+    }
+
+    private fun decodeRelease(data: String, day: LocalDate): RaskobkiPuzzle? =
+        runCatching { json.decodeFromString<RaskobkiServerRelease>(data).toPuzzle(day) }.getOrNull()
+
     suspend fun puzzle(day: LocalDate): RaskobkiLoad = withContext(Dispatchers.IO) {
-        val cached = prefs.getString(puzzleKey(day), null)
-        val cachedPuzzle = cached?.let {
+        if (refreshConfig().mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
+        if (day < RaskobkiStart || day > raskobkiToday()) return@withContext RaskobkiLoad.OnlyOnSite
+        val cached = prefs.getString(adapterPuzzleKey(day), null)
+        val adapterPuzzle = cached?.let { decodeRelease(it, day) }
+        val cachedPuzzle = adapterPuzzle ?: prefs.getString(puzzleKey(day), null)?.let {
             runCatching { parseRaskobkiPuzzle(json.parseToJsonElement(it).jsonObject) }.getOrNull()
         }?.takeIf { it.day == day }
         val now = System.currentTimeMillis()
         val checkedAt = prefs.getLong(puzzleCheckKey(day), 0)
-        if (cachedPuzzle?.schemaVersion == PUBLIC_RELEASE_SCHEMA &&
-            now - checkedAt in 0 until PUZZLE_REFRESH_MS
-        ) {
-            return@withContext RaskobkiLoad.Ready(cachedPuzzle)
+        if (adapterPuzzle != null && now - checkedAt in 0 until PUZZLE_REFRESH_MS) {
+            return@withContext RaskobkiLoad.Ready(adapterPuzzle)
         }
-        if (cachedPuzzle != null && networkMonitor.current().type == NetworkType.NONE) {
-            return@withContext RaskobkiLoad.Ready(cachedPuzzle)
+        if (networkMonitor.current().type == NetworkType.NONE) {
+            return@withContext cachedPuzzle?.let { RaskobkiLoad.Ready(it) } ?: RaskobkiLoad.Failed
         }
-        val data = runCatching { RaskobkiApi.document("${BuildConfig.RASKOBKI_RELEASE_COLLECTION}/$day-q1") }.getOrElse { error ->
-            val closed = error is RaskobkiApiException && error.code in CLOSED_CODES
+        val data = runCatching { RaskobkiApi.release(day) }.getOrElse { error ->
+            logAdapterFailure("release", error)
+            if (_config.value.mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
+            val closed = error is RaskobkiApiException && error.code == 404
             return@withContext when {
                 closed -> RaskobkiLoad.OnlyOnSite
                 cachedPuzzle != null -> RaskobkiLoad.Ready(cachedPuzzle)
                 else -> RaskobkiLoad.Failed
             }
         }
-        val puzzle = parseRaskobkiPuzzle(data)?.takeIf { it.schemaVersion == PUBLIC_RELEASE_SCHEMA && it.day == day }
-            ?: return@withContext RaskobkiLoad.OnlyOnSite
+        val puzzle = decodeRelease(data, day) ?: run {
+            Log.w(TAG, "adapter release has an unsupported format")
+            return@withContext RaskobkiLoad.OnlyOnSite
+        }
         val latest = synchronized(this@RaskobkiRepository) {
-            val latestData = prefs.getString(puzzleKey(day), null)
-            val current = latestData?.let {
-                runCatching { parseRaskobkiPuzzle(json.parseToJsonElement(it).jsonObject) }.getOrNull()
-            }?.takeIf { it.day == day && it.schemaVersion == PUBLIC_RELEASE_SCHEMA }
+            if (_config.value.mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
+            val latestData = prefs.getString(adapterPuzzleKey(day), null)
+            val current = latestData?.let { decodeRelease(it, day) }
             if (latestData != cached && current != null && current.contentRevision > puzzle.contentRevision) current else {
                 prefs.edit {
-                    putString(puzzleKey(day), data.toString())
+                    putString(adapterPuzzleKey(day), data)
+                    remove(puzzleKey(day))
                     putLong(puzzleCheckKey(day), System.currentTimeMillis())
                 }
                 puzzle
@@ -233,6 +275,7 @@ class RaskobkiRepository(context: Context) {
                 putString(key, json.encodeToString(PendingResult.serializer(), snapshot))
             }
         }
+        if (uid != null) _pendingReleases.value += puzzle.puzzleId
         publish()
         return true
     }
@@ -255,21 +298,37 @@ class RaskobkiRepository(context: Context) {
     private fun pendingKeys(uid: String): List<String> =
         prefs.all.keys.filter { it.startsWith(pendingKey(uid)) }
 
-    private suspend fun flushPending(session: Session) = resultLock.withLock {
-        val uid = session.uid ?: return@withLock
-        if (!current(session)) return@withLock
+    private fun pendingReleaseIds(uid: String): Set<String> =
+        pendingKeys(uid).mapTo(mutableSetOf()) { it.removePrefix(pendingKey(uid)) }
+
+    private fun activeProgressRoute(): RaskobkiProgressRoute? =
+        _config.value.takeIf { it.mode == RaskobkiMode.NATIVE }?.progressRoute()
+
+    private suspend fun flushPending(session: Session) {
+        if (session.uid == null || !current(session) || pendingKeys(session.uid).isEmpty()) return
+        refreshConfig()
+        val route = activeProgressRoute() ?: return
+        resultLock.withLock { flushPending(session, route) }
+    }
+
+    private suspend fun flushPending(session: Session, route: RaskobkiProgressRoute) {
+        val uid = session.uid ?: return
+        if (!current(session) || activeProgressRoute() != route) return
         val keys = pendingKeys(uid)
-        if (keys.isEmpty()) return@withLock
-        val token = idToken(session) ?: return@withLock
+        if (keys.isEmpty()) return
+        val token = idToken(session) ?: return
         for (key in keys) {
             if (!current(session)) break
             val pending = readPending(key) ?: continue
             try {
-                val merged = pushNow(session, uid, token, pending) ?: break
+                val day = LocalDate.parse(pending.day)
+                val path = route.document(uid, day, pending.releaseId) ?: continue
+                val merged = pushNow(session, uid, token, pending, route, path) ?: break
                 synchronized(this@RaskobkiRepository) {
-                    if (current(session)) {
+                    if (current(session) && activeProgressRoute() == route) {
                         if (readPending(key) == pending) prefs.edit { remove(key) }
-                        mergeCloudState(LocalDate.parse(pending.day), merged)
+                        _pendingReleases.value = pendingReleaseIds(uid)
+                        mergeCloudState(day, merged)
                     }
                 }
             } catch (error: CancellationException) {
@@ -280,10 +339,11 @@ class RaskobkiRepository(context: Context) {
         }
     }
 
-    private fun pushNow(session: Session, uid: String, token: String, pending: PendingResult): RaskobkiState? {
-        val path = "players/$uid/results/${pending.releaseId}"
+    private fun pushNow(
+        session: Session, uid: String, token: String, pending: PendingResult, route: RaskobkiProgressRoute, path: String,
+    ): RaskobkiState? {
         repeat(MAX_WRITE_ATTEMPTS) { attempt ->
-            if (!current(session)) return null
+            if (!current(session) || activeProgressRoute() != route) return null
             val snapshot = try {
                 RaskobkiApi.readDocument(path, token)
             } catch (error: RaskobkiApiException) {
@@ -296,7 +356,7 @@ class RaskobkiRepository(context: Context) {
             val currentFields = snapshot?.get("fields") as? JsonObject
             if (currentFields.orEmpty().filterKeys { it in fields } != fields) {
                 val updateTime = (snapshot?.get("updateTime") as? JsonPrimitive)?.contentOrNull
-                if (!current(session)) return null
+                if (!current(session) || activeProgressRoute() != route) return null
                 try {
                     RaskobkiApi.write(path, fields, token, updateTime)
                 } catch (error: RaskobkiApiException) {
@@ -414,6 +474,7 @@ class RaskobkiRepository(context: Context) {
             }
             _ready.value = false
             _account.value = RaskobkiAccount(signedIn.uid, email, null)
+            _pendingReleases.value = pendingReleaseIds(signedIn.uid)
             syncedAt = 0L
             pendingKeys(signedIn.uid).mapNotNull(::readPending).forEach { pending ->
                 mergeCloudState(LocalDate.parse(pending.day), pending.state)
@@ -433,6 +494,7 @@ class RaskobkiRepository(context: Context) {
         results = emptyMap()
         publish()
         _account.value = null
+        _pendingReleases.value = emptySet()
         _ready.value = true
         prefs.edit {
             prefs.all.keys.filter { it.startsWith(STATE_PREFIX) || it.startsWith(RESULT_PREFIX) }.forEach(::remove)
@@ -447,10 +509,12 @@ class RaskobkiRepository(context: Context) {
     /** Подтянуть данные аккаунта не чаще раза в [SYNC_INTERVAL_MS]. Повтор отправки не зависит от этого интервала. */
     suspend fun sync() = withContext(Dispatchers.IO) {
         val session = session()
-        push(session)
+        refreshConfig()
+        val route = activeProgressRoute()
+        if (route != null) push(session)
         syncLock.withLock {
             try {
-                syncNow(session)
+                if (route != null) syncNow(session, route)
             } finally {
                 synchronized(this@RaskobkiRepository) {
                     if (current(session)) _ready.value = true
@@ -459,24 +523,31 @@ class RaskobkiRepository(context: Context) {
         }
     }
 
-    private suspend fun syncNow(session: Session) {
+    private suspend fun syncNow(session: Session, route: RaskobkiProgressRoute) {
         val uid = session.uid ?: return
         val account = synchronized(this) {
-            if (!current(session) || syncedAt != 0L && SystemClock.elapsedRealtime() - syncedAt < SYNC_INTERVAL_MS) return
+            if (!current(session) || activeProgressRoute() != route ||
+                syncedRoute == route && syncedAt != 0L && SystemClock.elapsedRealtime() - syncedAt < SYNC_INTERVAL_MS
+            ) return
             _account.value ?: return
         }
+        val parent = route.parent(uid) ?: return
         val token = idToken(session) ?: return
         val name = runCatching {
             RaskobkiApi.document("public_profiles/$uid", token).text("displayName")
         }.getOrNull()?.takeIf { it.isNotBlank() }
-        val canonical = runCatching { RaskobkiApi.collection("players/$uid", "results", token) }
+        val canonical = runCatching { RaskobkiApi.collection(parent, route.results, token) }
             .onFailure { logFailure("player results", it) }.getOrThrow()
-        if (!current(session)) return
-        val canonicalStates = canonical.mapNotNull { (id, record) ->
-            val day = runCatching { LocalDate.parse(record.text("dayKey")) }.getOrNull() ?: return@mapNotNull null
-            if (id != "$day-q1" || record.text("releaseKind") != "daily") return@mapNotNull null
-            day to parsePlayerResult(record)
-        }.toMap()
+        if (!current(session) || activeProgressRoute() != route) return
+        val canonicalStates = playerResults(canonical).toMutableMap()
+        val original = checkNotNull(RaskobkiConfig.BuiltIn.progressRoute())
+        if (route != original) {
+            val previousResults = runCatching { RaskobkiApi.collection(checkNotNull(original.parent(uid)), original.results, token) }
+                .onFailure { logFailure("previous player results", it) }.getOrDefault(emptyMap())
+            playerResults(previousResults).forEach { (day, state) ->
+                canonicalStates[day] = canonicalStates[day]?.let { mergeStates(state, it) } ?: state
+            }
+        }
         val cloud = runCatching { RaskobkiApi.collection("users_private/$uid", "progress", token) }
             .onFailure { logFailure("legacy progress", it) }.getOrDefault(emptyMap())
         val published = runCatching { RaskobkiApi.collection("public_results/$uid", "puzzles", token) }
@@ -494,7 +565,7 @@ class RaskobkiRepository(context: Context) {
         }?.toMap()
 
         synchronized(this) {
-            if (!current(session)) return
+            if (!current(session) || activeProgressRoute() != route) return
             if (name != null) {
                 prefs.edit { putString(KEY_NAME, name) }
                 _account.value = account.copy(name = name)
@@ -509,13 +580,26 @@ class RaskobkiRepository(context: Context) {
             saveResults(results)
             publish()
             syncedAt = SystemClock.elapsedRealtime()
+            syncedRoute = route
         }
     }
+
+    private fun playerResults(records: Map<String, JsonObject>): Map<LocalDate, RaskobkiState> =
+        records.mapNotNull { (id, record) ->
+            val day = runCatching { LocalDate.parse(record.text("dayKey")) }.getOrNull() ?: return@mapNotNull null
+            if (id != "$day-q1" || record.text("releaseKind") != "daily") return@mapNotNull null
+            day to parsePlayerResult(record)
+        }.toMap()
 
     /** В журнал идут только код и текст ошибки сервера. */
     private fun logFailure(what: String, error: Throwable) {
         val code = (error as? RaskobkiApiException)?.code
         Log.w(TAG, "sync $what failed: $code ${error.javaClass.simpleName} ${error.message}")
+    }
+
+    private fun logAdapterFailure(what: String, error: Throwable) {
+        val reason = (error as? RaskobkiApiException)?.let { "HTTP ${it.code}" } ?: error.javaClass.simpleName
+        Log.w(TAG, "adapter $what failed: $reason")
     }
 
     private fun readAccount(): RaskobkiAccount? {
@@ -681,7 +765,8 @@ class RaskobkiRepository(context: Context) {
     private val MAX_ART_BYTES = 512 * 1024
 
     private fun puzzleKey(day: LocalDate) = "$PUZZLE_PREFIX$day"
-    private fun puzzleCheckKey(day: LocalDate) = "puzzle_checked_$day"
+    private fun adapterPuzzleKey(day: LocalDate) = "adapter_puzzle_$day"
+    private fun puzzleCheckKey(day: LocalDate) = "adapter_puzzle_checked_$day"
     private fun stateKey(day: LocalDate) = "$STATE_PREFIX$day"
 
     private companion object {
@@ -691,6 +776,8 @@ class RaskobkiRepository(context: Context) {
         const val STATE_PREFIX = "state_"
         const val PENDING_PREFIX = "outgoing_result_"
         const val PUZZLE_REFRESH_MS = 24 * 60 * 60_000L
+        const val CONFIG_REFRESH_MS = 15 * 60_000L
+        const val KEY_CONFIG = "adapter_config"
         const val RESULT_PREFIX = "result_"
         const val KEY_RESULTS_SAVED = "results_saved"
         const val KEY_PENDING = "pending_email"
@@ -711,7 +798,6 @@ class RaskobkiRepository(context: Context) {
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
         const val TAG_BITS = 128
-        val CLOSED_CODES = setOf(403, 404)
         val json = Json { ignoreUnknownKeys = true }
     }
 }

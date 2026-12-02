@@ -94,6 +94,7 @@ import dev.chaik.remember.core.reminders.NotificationIds
 import dev.chaik.remember.appContainer
 import dev.chaik.remember.core.raskobki.RaskobkiGrade
 import dev.chaik.remember.core.raskobki.RaskobkiLoad
+import dev.chaik.remember.core.raskobki.RaskobkiMode
 import dev.chaik.remember.core.raskobki.RaskobkiStart
 import dev.chaik.remember.core.raskobki.RaskobkiState
 import dev.chaik.remember.core.raskobki.RaskobkiZone
@@ -175,6 +176,8 @@ fun RaskobkiScreen(
     val progress by repository.progress.collectAsState()
     val account by repository.account.collectAsState()
     val ready by repository.ready.collectAsState()
+    val config by repository.config.collectAsState()
+    val pendingReleases by repository.pendingReleases.collectAsState()
     var calendar by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val today by produceState(raskobkiToday()) {
@@ -199,10 +202,16 @@ fun RaskobkiScreen(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
     val metrics = LocalContext.current.appContainer.raskobkiMetrics
-    LaunchedEffect(account?.uid, resumed) {
+    LaunchedEffect(account?.uid, resumed, config.mode, config.progressPathTemplate) {
         if (resumed) {
             runCatching { repository.sync() }
             metrics.flush()
+        }
+    }
+    LaunchedEffect(resumed) {
+        while (resumed) {
+            repository.refreshConfig()
+            delay(60_000)
         }
     }
 
@@ -249,6 +258,8 @@ fun RaskobkiScreen(
                 day = day,
                 state = progress[day],
                 ready = ready,
+                websiteOnly = config.mode == RaskobkiMode.WEBSITE,
+                pending = "$day-q1" in pendingReleases,
                 modifier = Modifier.weight(1f),
                 onOpen = { onOpenDay(day) },
             )
@@ -378,11 +389,22 @@ private fun DaySwitcher(pager: PagerState, onBack: () -> Unit, onForward: () -> 
 }
 
 @Composable
-private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+private fun DayCard(
+    day: LocalDate,
+    state: RaskobkiState?,
+    ready: Boolean,
+    websiteOnly: Boolean,
+    pending: Boolean,
+    modifier: Modifier,
+    onOpen: () -> Unit,
+) {
     val repository = LocalContext.current.appContainer.raskobki
     var attempt by remember(day) { mutableIntStateOf(0) }
-    var load by remember(repository, day, attempt) { mutableStateOf<RaskobkiLoad?>(null) }
-    LaunchedEffect(repository, day, attempt) { load = repository.puzzle(day) }
+    var fetched by remember(repository, day, attempt, websiteOnly) { mutableStateOf<RaskobkiLoad?>(null) }
+    LaunchedEffect(repository, day, attempt, websiteOnly) {
+        if (!websiteOnly) fetched = repository.puzzle(day)
+    }
+    val load = if (websiteOnly) RaskobkiLoad.WebsiteMode else fetched
     val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
     // Картинка выпуска, как на карточке дня на сайте; скачивается один раз
     var art by remember(puzzle) { mutableStateOf<java.io.File?>(null) }
@@ -446,6 +468,7 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
             }
             }
             }
+            if (pending) RaskobkiPendingSync()
             when (load) {
                 null -> Unit
                 is RaskobkiLoad.Ready -> Button(
@@ -461,6 +484,14 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
                     Text(stringResource(label))
                     Spacer(Modifier.size(8.dp))
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
+                }
+                RaskobkiLoad.WebsiteMode -> Button(
+                    onClick = { openRaskobkiDay(context, day) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.raskobki_open_website))
+                    Spacer(Modifier.size(6.dp))
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
                 }
                 RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite -> Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -488,6 +519,16 @@ private fun DayCard(day: LocalDate, state: RaskobkiState?, ready: Boolean, modif
             }
         }
     }
+}
+
+@Composable
+internal fun RaskobkiPendingSync(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.raskobki_pending_sync),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 @Composable

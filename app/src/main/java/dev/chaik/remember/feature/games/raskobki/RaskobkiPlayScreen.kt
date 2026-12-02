@@ -133,18 +133,12 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
     var load by remember { mutableStateOf<RaskobkiLoad?>(null) }
     LaunchedEffect(attempt) {
         load = null
-        val result = repository.puzzle(day)
-        load = result
-        // Такой выпуск приложение показать не умеет — его открывает сайт
-        if (result is RaskobkiLoad.OnlyOnSite) {
-            openRaskobkiDay(context, day)
-            onBack()
-        }
+        load = repository.puzzle(day)
     }
 
     when (val current = load) {
         is RaskobkiLoad.Ready -> RaskobkiGame(current.puzzle, repository, onBack, modifier)
-        RaskobkiLoad.Failed -> ScreenScaffold(
+        RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite, RaskobkiLoad.WebsiteMode -> ScreenScaffold(
             title = stringResource(R.string.game_raskobki),
             styledTitle = raskobkiTitle(stringResource(R.string.game_raskobki), raskobkiBracketColor()),
             modifier = modifier,
@@ -155,8 +149,11 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
                 verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                 modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
             ) {
-                Text(stringResource(R.string.game_raskobki_error))
-                Button(onClick = { attempt++ }) { Text(stringResource(R.string.game_raskobki_retry)) }
+                if (current != RaskobkiLoad.WebsiteMode) {
+                    Text(stringResource(R.string.game_raskobki_error))
+                    Button(onClick = { attempt++ }) { Text(stringResource(R.string.game_raskobki_retry)) }
+                }
+                TextButton(onClick = { openRaskobkiDay(context, day) }) { Text(stringResource(R.string.raskobki_open_website)) }
             }
         }
         else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -166,6 +163,7 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
 @Composable
 private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository, onBack: () -> Unit, modifier: Modifier) {
     val states by repository.progress.collectAsStateWithLifecycle()
+    val pendingReleases by repository.pendingReleases.collectAsStateWithLifecycle()
     val current = states[puzzle.day] ?: RaskobkiState()
     var help by remember { mutableStateOf(false) }
     var revealFailure by remember(puzzle.day) { mutableStateOf<Any?>(null) }
@@ -231,7 +229,7 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
         },
     ) { padding ->
         if (current.c) {
-            RaskobkiResult(puzzle, current, onBack, Modifier.padding(padding))
+            RaskobkiResult(puzzle, current, puzzle.puzzleId in pendingReleases, onBack, Modifier.padding(padding))
         } else {
             Box(Modifier.fillMaxSize()) {
                 RaskobkiField(puzzle, current, elapsed.toLong(), repository, session, padding) {
@@ -540,7 +538,9 @@ internal fun puzzleText(
  * скрыты в настройках, цифры размыты, а вместо оценки — спокойное поздравление; нажатие их показывает.
  */
 @Composable
-private fun RaskobkiResult(puzzle: RaskobkiPuzzle, state: RaskobkiState, onBack: () -> Unit, modifier: Modifier) {
+private fun RaskobkiResult(
+    puzzle: RaskobkiPuzzle, state: RaskobkiState, pending: Boolean, onBack: () -> Unit, modifier: Modifier,
+) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val settings = LocalAppSettings.current
@@ -552,6 +552,7 @@ private fun RaskobkiResult(puzzle: RaskobkiPuzzle, state: RaskobkiState, onBack:
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
+        if (pending) RaskobkiPendingSync()
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(16.dp),

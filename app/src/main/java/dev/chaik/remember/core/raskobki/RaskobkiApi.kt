@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -34,8 +35,14 @@ internal object RaskobkiApi {
     private const val FUNCTIONS = BuildConfig.RASKOBKI_FUNCTIONS_URL
     private const val CONTINUE_URL = BuildConfig.RASKOBKI_AUTH_CONTINUE_URL
     private const val TIMEOUT_MS = 15_000
+    private const val ADAPTER = BuildConfig.RASKOBKI_ADAPTER_BASE_URL
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    fun config(): String = download("$ADAPTER${BuildConfig.RASKOBKI_CONFIG_PATH}", 16 * 1024).decodeToString()
+
+    fun release(day: LocalDate): String =
+        download("$ADAPTER${BuildConfig.RASKOBKI_RELEASES_PATH}/$day", 1024 * 1024).decodeToString()
 
     fun sendSignInMail(email: String) {
         request(
