@@ -182,7 +182,12 @@ class RaskobkiRepository(context: Context) {
     }
 
     private fun decodeRelease(data: String, day: LocalDate): RaskobkiPuzzle? =
-        runCatching { json.decodeFromString<RaskobkiServerRelease>(data).toPuzzle(day) }.getOrNull()
+        runCatching { json.decodeFromString<RaskobkiServerRelease>(data).toPuzzle(day) }
+            .onFailure { error ->
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "release $day decoding failed: ${error.javaClass.simpleName}, length=${data.length}, JSON=${data.trimStart().startsWith('{')}")
+                }
+            }.getOrNull()
 
     suspend fun puzzle(day: LocalDate): RaskobkiLoad = withContext(Dispatchers.IO) {
         if (refreshConfig().mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
