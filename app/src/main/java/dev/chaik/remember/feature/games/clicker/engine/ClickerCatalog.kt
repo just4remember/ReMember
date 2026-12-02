@@ -85,6 +85,7 @@ data class CardDef(
     /** Сдвиг [overlay] от центра в долях рамки иконки: x — вправо, y — вниз (0.1 — на 10% рамки). */
     val overlayOffsetX: Double = 0.0,
     val overlayOffsetY: Double = 0.0,
+    val description: String = "",
 ) {
     /** Продаётся ли сейчас: у обычной карточки срока нет. */
     fun onSale(nowSeconds: Long?): Boolean {

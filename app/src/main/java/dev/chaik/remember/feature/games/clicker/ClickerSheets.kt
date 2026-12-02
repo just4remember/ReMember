@@ -249,21 +249,31 @@ fun ChaosTab(viewModel: ClickerViewModel, engine: ClickerEngine, pager: PagerSta
             label = { stringResource(it.label) },
             icon = { it.icon },
         )
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { i ->
+        HorizontalPager(
+            state = pager,
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { i ->
             val filter = ChaosFilter.entries[i]
             val cards = when (filter) {
                 ChaosFilter.MINE -> chaos.filter { state.level(it.id) > 0 }
                 ChaosFilter.CURRENT -> chaos.filter { it.onSale(now) }
                 ChaosFilter.MISSED -> chaos.filter { state.level(it.id) == 0 && (it.availableUntil ?: Long.MAX_VALUE) <= now }
             }.sortedBy { it.baseCost }
-            CardsGrid(cards, viewModel, engine, emptyText = filter.empty)
+            CardsGrid(cards, viewModel, engine, emptyText = filter.empty, fullWidth = true)
         }
     }
 }
 
-/** Карточки по две в ряд; в ряду — одной высоты. Тап — окно с подробностями и покупкой. */
+/** Тап по карточке открывает окно с подробностями и покупкой. */
 @Composable
-fun CardsGrid(cards: List<CardDef>, viewModel: ClickerViewModel, engine: ClickerEngine, emptyText: Int) {
+fun CardsGrid(
+    cards: List<CardDef>,
+    viewModel: ClickerViewModel,
+    engine: ClickerEngine,
+    emptyText: Int,
+    fullWidth: Boolean = false,
+) {
     var opened by remember { mutableStateOf<String?>(null) }
     val openedCard = opened?.let { engine.catalog.cardsById[it] }
     if (cards.isEmpty()) {
@@ -282,8 +292,7 @@ fun CardsGrid(cards: List<CardDef>, viewModel: ClickerViewModel, engine: Clicker
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Усилители категории — отдельно, внизу списка, во всю ширину
-        val (boosts, regular) = cards.partition { it.effect == CardEffect.BOOST }
+        val (wideCards, regular) = cards.partition { fullWidth || it.effect == CardEffect.BOOST }
         items(regular.chunked(2), key = { row -> row.first().id }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(IntrinsicSize.Min)) {
                 row.forEach { card ->
@@ -292,8 +301,12 @@ fun CardsGrid(cards: List<CardDef>, viewModel: ClickerViewModel, engine: Clicker
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        items(boosts, key = { it.id }) { card ->
-            CardTile(card, viewModel, engine, Modifier.fillMaxWidth().height(IntrinsicSize.Min), wide = true) { opened = card.id }
+        items(wideCards, key = { it.id }) { card ->
+            CardTile(
+                card, viewModel, engine,
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                wide = card.effect == CardEffect.BOOST,
+            ) { opened = card.id }
         }
     }
     openedCard?.let { card -> CardDialog(card, viewModel, engine, onDismiss = { opened = null }) }
@@ -428,11 +441,21 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 24.dp),
                 ) {
                     CardIcon(card, open = true, box = 56.dp, corner = 16.dp, iconSize = 30.dp)
                     Text(card.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
                     Text(stringResource(R.string.clicker_level_short, level), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                    if (card.description.isNotBlank()) {
+                        Text(
+                            text = card.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        )
+                    }
 
                     // Сейчас даёт → сколько добавит следующий уровень
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
