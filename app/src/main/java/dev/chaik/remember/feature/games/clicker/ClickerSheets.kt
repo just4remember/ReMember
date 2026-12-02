@@ -50,7 +50,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Category
@@ -388,7 +387,7 @@ private fun CardTile(card: CardDef, viewModel: ClickerViewModel, engine: Clicker
                         maxed -> Text(stringResource(R.string.clicker_max), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                         missed -> Text(stringResource(R.string.clicker_chaos_missed_label), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                         else -> {
-                            Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor.copy(alpha = dim), modifier = Modifier.size(16.dp))
+                            CoinIcon(16.dp, alpha = dim)
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 formatCoins(engine.cost(state, card), res),
@@ -411,7 +410,7 @@ private fun CardTile(card: CardDef, viewModel: ClickerViewModel, engine: Clicker
 private fun EffectIcon(effect: CardEffect, size: androidx.compose.ui.unit.Dp) {
     when (effect) {
         CardEffect.ENERGY_MAX, CardEffect.ENERGY_REGEN -> Icon(Icons.Outlined.Bolt, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(size))
-        else -> Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(size))
+        else -> CoinIcon(size)
     }
 }
 
@@ -434,9 +433,6 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh, shadowElevation = 8.dp) {
             Box {
-                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                    Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel))
-                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -444,7 +440,7 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 24.dp),
                 ) {
-                    CardIcon(card, open = true, box = 56.dp, corner = 16.dp, iconSize = 30.dp)
+                    CardIcon(card, open = true, box = 78.dp, corner = 22.dp, iconSize = 42.dp)
                     Text(card.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
                     Text(stringResource(R.string.clicker_level_short, level), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                     if (card.description.isNotBlank()) {
@@ -493,7 +489,7 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
                         Text(stringResource(R.string.clicker_max), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp))
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 20.dp)) {
-                            Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(28.dp))
+                            CoinIcon(28.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(formatCoinsFull(price), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                         }
@@ -502,7 +498,7 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
                         }
                         Button(
                             onClick = {
-                                haptics.performHapticFeedback(if (viewModel.buy(card)) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+                                haptics.performHapticFeedback(if (viewModel.buy(card)) HapticFeedbackType.SegmentTick else HapticFeedbackType.Reject)
                                 onDismiss()
                             },
                             enabled = canBuy,
@@ -512,6 +508,9 @@ private fun CardDialog(card: CardDef, viewModel: ClickerViewModel, engine: Click
                                 .height(52.dp),
                         ) { Text(stringResource(R.string.clicker_buy), style = MaterialTheme.typography.titleMedium) }
                     }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel))
                 }
             }
         }

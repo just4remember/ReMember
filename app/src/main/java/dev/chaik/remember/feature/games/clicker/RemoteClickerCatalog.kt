@@ -18,17 +18,17 @@ import kotlinx.serialization.json.Json
 
 internal class RemoteClickerCatalog(context: Context) {
     private val cache = AtomicFile(File(context.noBackupFilesDir, "cosmo-catalog.json"))
-    private val lock = Mutex()
+    private val refreshLock = Mutex()
 
     @Serializable
     private data class Snapshot(val url: String, val etag: String?, val body: String)
 
     suspend fun cached(): ClickerCatalog? = withContext(Dispatchers.IO) {
-        lock.withLock { readSnapshot()?.second }
+        readSnapshot()?.second
     }
 
     suspend fun refresh(): ClickerCatalog? = withContext(Dispatchers.IO) {
-        lock.withLock {
+        refreshLock.withLock {
             try {
                 fetch()
             } catch (e: IOException) {
@@ -45,8 +45,8 @@ internal class RemoteClickerCatalog(context: Context) {
         val saved = readSnapshot()
         val connection = URI(CATALOG_URL).toURL().openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 5_000
-            connection.readTimeout = 5_000
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 15_000
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
             saved?.first?.etag?.let { connection.setRequestProperty("If-None-Match", it) }
@@ -58,13 +58,15 @@ internal class RemoteClickerCatalog(context: Context) {
                     val body = bytes.toString(Charsets.UTF_8)
                     val catalog = parse(body)
                     val snapshot = Snapshot(CATALOG_URL, connection.getHeaderField("ETag"), body)
-                    val output = cache.startWrite()
-                    try {
-                        output.write(Json.encodeToString(snapshot).toByteArray(Charsets.UTF_8))
-                        cache.finishWrite(output)
-                    } catch (e: IOException) {
-                        cache.failWrite(output)
-                        throw e
+                    synchronized(cache) {
+                        val output = cache.startWrite()
+                        try {
+                            output.write(Json.encodeToString(snapshot).toByteArray(Charsets.UTF_8))
+                            cache.finishWrite(output)
+                        } catch (e: IOException) {
+                            cache.failWrite(output)
+                            throw e
+                        }
                     }
                     catalog
                 }
@@ -76,7 +78,8 @@ internal class RemoteClickerCatalog(context: Context) {
     }
 
     private fun readSnapshot(): Pair<Snapshot, ClickerCatalog>? = try {
-        val snapshot = Json.decodeFromString<Snapshot>(cache.readFully().toString(Charsets.UTF_8))
+        val bytes = synchronized(cache) { cache.readFully() }
+        val snapshot = Json.decodeFromString<Snapshot>(bytes.toString(Charsets.UTF_8))
         if (snapshot.url == CATALOG_URL) snapshot to parse(snapshot.body) else null
     } catch (_: IOException) {
         null

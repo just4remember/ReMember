@@ -1,5 +1,7 @@
 package dev.chaik.remember.feature.games.clicker
 
+import android.os.SystemClock
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.Orientation
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -51,25 +52,40 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.svg.SvgDecoder
 import dev.chaik.remember.BuildConfig
 import dev.chaik.remember.R
 import dev.chaik.remember.appContainer
@@ -79,6 +95,7 @@ import dev.chaik.remember.core.ui.LocalTabVisible
 import dev.chaik.remember.core.ui.components.BackGestureLock
 import dev.chaik.remember.core.ui.components.ScreenScaffold
 import dev.chaik.remember.core.ui.components.SegmentStrip
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlin.math.floor
 
@@ -96,6 +113,23 @@ private enum class GameTab(val label: Int, val icon: ImageVector) {
 /** Цвет монеты — тёплое золото, на светлой и тёмной теме. */
 val CoinColor = Color(0xFFF2B33D)
 
+@Composable
+internal fun CoinIcon(size: Dp, alpha: Float = 1f) {
+    val context = LocalContext.current
+    val request = remember(context) {
+        ImageRequest.Builder(context)
+            .data("file:///android_asset/clicker/coin.svg")
+            .decoderFactory(SvgDecoder.Factory())
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        modifier = Modifier.size(size),
+        alpha = alpha,
+        colorFilter = ColorFilter.tint(CoinColor),
+    )
+}
 
 /**
  * Кликер. Вкладки снизу (над островком): «Тап» — плитки (за тап, до уровня, в час),
@@ -222,7 +256,7 @@ private fun GameTabs(pager: PagerState) {
 @Composable
 fun CoinsLine(coins: Double, large: Boolean, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(if (large) 32.dp else 26.dp))
+        CoinIcon(if (large) 32.dp else 26.dp)
         Spacer(Modifier.width(8.dp))
         // Цифры одной ширины (tnum): число растёт справа, а не скачет из стороны в сторону
         Text(
@@ -249,18 +283,8 @@ private fun TapTab(viewModel: ClickerViewModel, swipeLocked: Boolean, onToggleSw
             .fillMaxSize()
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        // Три плитки: за тап, до следующего уровня, в час
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StatTile(stringResource(R.string.clicker_stat_tap), formatCoins(stats.tapValue, res), Modifier.weight(1f))
-            // На последнем уровне — сколько осталось до конца прохождения
-            val toNext = engine.toNextLevel(state)
-            StatTile(
-                stringResource(if (toNext != null) R.string.clicker_stat_next else R.string.clicker_stat_end),
-                formatCoins(toNext ?: engine.toGoal(state), res),
-                Modifier.weight(1f),
-            )
-            StatTile(stringResource(R.string.clicker_stat_hour), formatCoins(stats.incomePerHour, res), Modifier.weight(1f))
-        }
+        val toNext = engine.toNextLevel(state)
+        TapStatsRow(stats.tapValue, toNext, engine.toGoal(state), stats.incomePerHour)
 
         // Уровень — от него зависит вид планеты
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -354,12 +378,93 @@ private fun TapControlButton(
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 1.5.dp, modifier = modifier) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)) {
+private fun TapStatsRow(tapValue: Double, toNext: Double?, toGoal: Double, income: Double) {
+    val res = LocalContext.current.resources
+    val stats = listOf(
+        R.string.clicker_stat_tap to tapValue,
+        if (toNext != null) R.string.clicker_stat_next to toNext else R.string.clicker_stat_end to toGoal,
+        R.string.clicker_stat_hour to income,
+    )
+    var activeTile by remember { mutableStateOf<Int?>(null) }
+    var deadline by remember { mutableLongStateOf(0L) }
+    val expiresAt = deadline
+    LaunchedEffect(expiresAt) {
+        if (expiresAt == 0L) return@LaunchedEffect
+        delay((expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        if (deadline == expiresAt) {
+            activeTile = null
+            deadline = 0L
+        }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        stats.forEachIndexed { index, (label, amount) ->
+            Box(Modifier.weight(1f)) {
+                StatTile(stringResource(label), formatCoins(amount, res), Modifier.fillMaxWidth()) {
+                    val now = SystemClock.elapsedRealtime()
+                    val start = if (activeTile == index) maxOf(now, deadline) else now
+                    deadline = start + 2_000L
+                    activeTile = index
+                }
+                if (activeTile == index) FullStatPopup(amount)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullStatPopup(amount: Double) {
+    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val position = remember(gap) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val x = anchorBounds.left + Alignment.TopEnd.align(popupContentSize, anchorBounds.size, layoutDirection).x
+                val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+                val below = anchorBounds.bottom + gap
+                val y = if (below <= maxY) below else anchorBounds.top - gap - popupContentSize.height
+                return IntOffset(x.coerceIn(0, maxX), y.coerceIn(0, maxY))
+            }
+        }
+    }
+    Popup(popupPositionProvider = position, properties = PopupProperties(dismissOnClickOutside = false)) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shadowElevation = 6.dp,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = formatCoinsFull(amount),
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 1.5.dp,
+        modifier = modifier,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp, horizontal = 6.dp),
+        ) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(14.dp))
+                CoinIcon(14.dp)
                 Spacer(Modifier.width(3.dp))
                 Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -471,7 +576,7 @@ private fun AwayBanner(gain: Double?, onDone: () -> Unit, modifier: Modifier = M
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(4.dp))
-            Icon(Icons.Filled.MonetizationOn, null, tint = CoinColor, modifier = Modifier.size(20.dp))
+            CoinIcon(20.dp)
             Spacer(Modifier.width(4.dp))
             Text(formatCoinsFull(shown), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.SemiBold)
         }

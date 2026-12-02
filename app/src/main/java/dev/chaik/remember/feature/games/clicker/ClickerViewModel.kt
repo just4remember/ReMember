@@ -68,8 +68,13 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
     private fun refreshCatalog() {
         if (engine == null || catalogRefresh?.isActive == true) return
         catalogRefresh = viewModelScope.launch {
-            val catalog = store.refreshCatalog() ?: return@launch
-            if (catalog != engine?.catalog) engine = ClickerEngine(catalog)
+            for (pause in CATALOG_RETRY_DELAYS_MS) {
+                delay(pause)
+                if (!visible) return@launch
+                val catalog = store.refreshCatalog() ?: continue
+                if (catalog != engine?.catalog) engine = ClickerEngine(catalog)
+                return@launch
+            }
         }
     }
 
@@ -260,6 +265,7 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
         const val TICK_MS = 333L
         const val AUTOSAVE_MS = 15_000L
         const val AWAY_NOTICE_MS = 60_000L
+        val CATALOG_RETRY_DELAYS_MS = listOf(0L, 2_000L, 5_000L)
         const val DEBUG_SPEED = 100
     }
 }
