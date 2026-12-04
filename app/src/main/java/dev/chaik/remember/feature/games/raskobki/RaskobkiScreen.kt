@@ -4,11 +4,18 @@ import dev.chaik.remember.BuildConfig
 
 import dev.chaik.remember.core.feedback.openExternalLink
 import dev.chaik.remember.core.ui.components.SkeletonBox
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.layout.ContentScale
 import coil3.svg.SvgDecoder
 import coil3.request.ImageRequest
-import coil3.compose.AsyncImage
+import coil3.SingletonImageLoader
+import coil3.compose.asPainter
+import coil3.request.SuccessResult
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -71,7 +78,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -113,6 +122,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -256,12 +266,12 @@ fun RaskobkiScreen(
             val day = RaskobkiStart.plusDays(pager.settledPage.toLong())
             DayCard(
                 day = day,
-                state = progress[day],
+                progress = progress,
                 ready = ready,
                 websiteOnly = config.mode == RaskobkiMode.WEBSITE,
-                pending = "$day-q1" in pendingReleases,
+                pendingReleases = pendingReleases,
                 modifier = Modifier.weight(1f),
-                onOpen = { onOpenDay(day) },
+                onOpen = onOpenDay,
             )
         }
     }
@@ -388,39 +398,97 @@ private fun DaySwitcher(pager: PagerState, onBack: () -> Unit, onForward: () -> 
     }
 }
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun DayCard(
     day: LocalDate,
-    state: RaskobkiState?,
+    progress: Map<LocalDate, RaskobkiState>,
     ready: Boolean,
     websiteOnly: Boolean,
-    pending: Boolean,
+    pendingReleases: Set<String>,
     modifier: Modifier,
-    onOpen: () -> Unit,
+    onOpen: (LocalDate) -> Unit,
 ) {
-    val repository = LocalContext.current.appContainer.raskobki
+    val context = LocalContext.current
+    val repository = context.appContainer.raskobki
+    val width = LocalWindowInfo.current.containerSize.width.coerceAtLeast(1)
+    val height = with(LocalDensity.current) { ART_HEIGHT.roundToPx() }
     var attempt by remember(day) { mutableIntStateOf(0) }
-    var fetched by remember(repository, day, attempt, websiteOnly) { mutableStateOf<RaskobkiLoad?>(null) }
-    LaunchedEffect(repository, day, attempt, websiteOnly) {
-        if (!websiteOnly) fetched = repository.puzzle(day)
+    var displayed by remember(repository) { mutableStateOf(DayCardFrame(day)) }
+    LaunchedEffect(repository, day, attempt, websiteOnly, width, height) {
+        if (websiteOnly) {
+            displayed = DayCardFrame(day, RaskobkiLoad.WebsiteMode)
+            return@LaunchedEffect
+        }
+        coroutineScope {
+            val placeholder = launch {
+                delay(180)
+                displayed = DayCardFrame(day)
+            }
+            val load = repository.puzzle(day)
+            val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
+            suspend fun decodeArt(file: java.io.File): coil3.Image? {
+                val request = ImageRequest.Builder(context)
+                    .data(file)
+                    .size(width, height)
+                    .decoderFactory(SvgDecoder.Factory())
+                    .build()
+                return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
+            }
+            val cachedArt = puzzle?.let { repository.cardArt(it, downloadMissing = false) }
+            placeholder.cancel()
+            val art = cachedArt?.let { decodeArt(it) }
+            val needsArt = puzzle?.cardImage != null && cachedArt == null
+            displayed = DayCardFrame(day, load, art, artLoading = needsArt)
+            if (needsArt) {
+                val downloaded = repository.cardArt(puzzle)?.let { decodeArt(it) }
+                displayed = DayCardFrame(day, load, downloaded)
+            }
+        }
     }
-    val load = if (websiteOnly) RaskobkiLoad.WebsiteMode else fetched
+    val target = if (websiteOnly) DayCardFrame(day, RaskobkiLoad.WebsiteMode) else displayed
+    updateTransition(target, label = "raskobkiDayCard").Crossfade(
+        modifier = modifier,
+        animationSpec = tween(180),
+        contentKey = { it.day to it.load },
+    ) { frame ->
+        DayCardContent(
+            frame = frame,
+            state = progress[frame.day],
+            ready = ready,
+            active = frame == target && frame.day == day,
+            pending = "${frame.day}-q1" in pendingReleases,
+            onOpen = { onOpen(frame.day) },
+            onRetry = { attempt++ },
+        )
+    }
+}
+
+private data class DayCardFrame(
+    val day: LocalDate,
+    val load: RaskobkiLoad? = null,
+    val art: coil3.Image? = null,
+    val artLoading: Boolean = false,
+)
+
+@Composable
+private fun DayCardContent(
+    frame: DayCardFrame,
+    state: RaskobkiState?,
+    ready: Boolean,
+    active: Boolean,
+    pending: Boolean,
+    onOpen: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val (day, load, art, artLoading) = frame
     val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
-    // Картинка выпуска, как на карточке дня на сайте; скачивается один раз
-    var art by remember(puzzle) { mutableStateOf<java.io.File?>(null) }
-    // Пока картинка качается — заготовка; не скачалась — просто без картинки
-    var artLoading by remember(puzzle) { mutableStateOf(puzzle?.cardImage != null) }
-    LaunchedEffect(puzzle) {
-        art = puzzle?.let { repository.cardArt(it) }
-        artLoading = false
-    }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     RaskobkiCard(
-        modifier
-            .fillMaxWidth()
+        Modifier.fillMaxSize()
             .clip(RoundedCornerShape(16.dp))
-            .then(if (ready && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier),
+            .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier),
     ) {
         // Кнопка всегда внизу карточки: длинный текст прокручивается над ней
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -452,9 +520,9 @@ private fun DayCard(
                 Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             // Картинка выпуска — как на сайте, без подложки; между текстом карточки и эпохой с регионом
-            art?.let { file ->
-                AsyncImage(
-                    model = remember(file) { ImageRequest.Builder(context).data(file).decoderFactory(SvgDecoder.Factory()).build() },
+            art?.let { image ->
+                Image(
+                    painter = remember(image, context) { image.asPainter(context) },
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
@@ -473,7 +541,7 @@ private fun DayCard(
                 null -> Unit
                 is RaskobkiLoad.Ready -> Button(
                     onClick = onOpen,
-                    enabled = ready,
+                    enabled = ready && active,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     val label = when {
@@ -487,6 +555,7 @@ private fun DayCard(
                 }
                 RaskobkiLoad.WebsiteMode -> Button(
                     onClick = { openRaskobkiDay(context, day) },
+                    enabled = active,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(stringResource(R.string.raskobki_open_website))
@@ -498,7 +567,8 @@ private fun DayCard(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Button(
-                        onClick = { attempt++ },
+                        onClick = onRetry,
+                        enabled = active,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     ) {
@@ -508,6 +578,7 @@ private fun DayCard(
                     }
                     OutlinedButton(
                         onClick = { openRaskobkiDay(context, day) },
+                        enabled = active,
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                     ) {

@@ -142,7 +142,8 @@ fun ClickerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val container = LocalContext.current.appContainer
     val viewModel = viewModel { ClickerViewModel(container.clickerStore) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    val gameVisible = LocalTabVisible.current
+    DisposableEffect(lifecycle, viewModel, gameVisible) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> viewModel.onForeground()
@@ -150,17 +151,18 @@ fun ClickerScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 else -> Unit
             }
         }
-        lifecycle.addObserver(observer)
+        if (gameVisible) lifecycle.addObserver(observer)
         onDispose {
-            lifecycle.removeObserver(observer)
-            viewModel.onBackground()
+            if (gameVisible) {
+                lifecycle.removeObserver(observer)
+                viewModel.onBackground()
+            }
         }
     }
     var metaOpen by remember { mutableStateOf(false) }
     var debugOpen by remember { mutableStateOf(false) }
     var swipeLocked by remember { mutableStateOf(false) }
     val swipeEnabled = LocalAppSettings.current.backSwipe != BackSwipe.OFF
-    val gameVisible = LocalTabVisible.current
     LaunchedEffect(gameVisible, swipeEnabled) {
         if (!gameVisible || !swipeEnabled) swipeLocked = false
     }

@@ -185,34 +185,34 @@ class RaskobkiRepository(context: Context) {
         runCatching { json.decodeFromString<RaskobkiServerRelease>(data).toPuzzle(day) }
             .onFailure { error ->
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "release $day decoding failed: ${error.javaClass.simpleName}, length=${data.length}, JSON=${data.trimStart().startsWith('{')}")
+                    val message = "release $day decoding failed: ${error.javaClass.simpleName}, length=${data.length}, JSON=${data.trimStart().startsWith('{')}"
+                    if (error is LinkageError) Log.w(TAG, message, error) else Log.w(TAG, message)
                 }
             }.getOrNull()
 
     suspend fun puzzle(day: LocalDate): RaskobkiLoad = withContext(Dispatchers.IO) {
-        if (refreshConfig().mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
         if (day < RaskobkiStart || day > raskobkiToday()) return@withContext RaskobkiLoad.OnlyOnSite
         val cached = prefs.getString(adapterPuzzleKey(day), null)
-        val adapterPuzzle = cached?.let { decodeRelease(it, day) }
-        val cachedPuzzle = adapterPuzzle ?: prefs.getString(puzzleKey(day), null)?.let {
+        val cachedPuzzle = cached?.let { decodeRelease(it, day) } ?: prefs.getString(puzzleKey(day), null)?.let {
             runCatching { parseRaskobkiPuzzle(json.parseToJsonElement(it).jsonObject) }.getOrNull()
         }?.takeIf { it.day == day }
-        val now = System.currentTimeMillis()
-        val checkedAt = prefs.getLong(puzzleCheckKey(day), 0)
-        if (adapterPuzzle != null && now - checkedAt in 0 until PUZZLE_REFRESH_MS) {
-            return@withContext RaskobkiLoad.Ready(adapterPuzzle)
+
+        if (cachedPuzzle != null) {
+            if (_config.value.mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
+            if (BuildConfig.DEBUG) Log.d(TAG, "release $day loaded from cache")
+            return@withContext RaskobkiLoad.Ready(cachedPuzzle)
         }
+        if (refreshConfig().mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
         if (networkMonitor.current().type == NetworkType.NONE) {
-            return@withContext cachedPuzzle?.let { RaskobkiLoad.Ready(it) } ?: RaskobkiLoad.Failed
+            return@withContext RaskobkiLoad.Failed
         }
         val data = runCatching { RaskobkiApi.release(day) }.getOrElse { error ->
             logAdapterFailure("release", error)
             if (_config.value.mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
-            val closed = error is RaskobkiApiException && error.code == 404
-            return@withContext when {
-                closed -> RaskobkiLoad.OnlyOnSite
-                cachedPuzzle != null -> RaskobkiLoad.Ready(cachedPuzzle)
-                else -> RaskobkiLoad.Failed
+            return@withContext if (error is RaskobkiApiException && error.code == 404) {
+                RaskobkiLoad.OnlyOnSite
+            } else {
+                RaskobkiLoad.Failed
             }
         }
         val puzzle = decodeRelease(data, day) ?: run {
@@ -227,7 +227,6 @@ class RaskobkiRepository(context: Context) {
                 prefs.edit {
                     putString(adapterPuzzleKey(day), data)
                     remove(puzzleKey(day))
-                    putLong(puzzleCheckKey(day), System.currentTimeMillis())
                 }
                 puzzle
             }
@@ -236,10 +235,11 @@ class RaskobkiRepository(context: Context) {
     }
 
     /** Картинка выпуска (SVG-файл); null — у выпуска её нет или не скачалась. */
-    suspend fun cardArt(puzzle: RaskobkiPuzzle): java.io.File? = withContext(Dispatchers.IO) {
+    suspend fun cardArt(puzzle: RaskobkiPuzzle, downloadMissing: Boolean = true): java.io.File? = withContext(Dispatchers.IO) {
         val url = puzzle.cardImage ?: return@withContext null
         val file = java.io.File(artDir, "${puzzle.day}-${puzzle.contentRevision}-${sha256(url)}.svg")
         if (file.exists() && file.length() > 0) return@withContext file
+        if (!downloadMissing) return@withContext null
         val downloaded = runCatching {
             val bytes = RaskobkiApi.download(url, MAX_ART_BYTES)
             // Ждём именно SVG: что-то другое показывать не будем
@@ -771,7 +771,6 @@ class RaskobkiRepository(context: Context) {
 
     private fun puzzleKey(day: LocalDate) = "$PUZZLE_PREFIX$day"
     private fun adapterPuzzleKey(day: LocalDate) = "adapter_puzzle_$day"
-    private fun puzzleCheckKey(day: LocalDate) = "adapter_puzzle_checked_$day"
     private fun stateKey(day: LocalDate) = "$STATE_PREFIX$day"
 
     private companion object {
@@ -780,7 +779,6 @@ class RaskobkiRepository(context: Context) {
         const val PUZZLE_PREFIX = "puzzle_"
         const val STATE_PREFIX = "state_"
         const val PENDING_PREFIX = "outgoing_result_"
-        const val PUZZLE_REFRESH_MS = 24 * 60 * 60_000L
         const val CONFIG_REFRESH_MS = 15 * 60_000L
         const val KEY_CONFIG = "adapter_config"
         const val RESULT_PREFIX = "result_"

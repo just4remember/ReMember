@@ -127,7 +127,7 @@ internal data class RaskobkiServerRelease(
         )
     }.getOrNull()
 
-    private companion object {
-        val Hash = Regex("[0-9a-f]{64}")
+    companion object {
+        private val Hash = Regex("[0-9a-f]{64}")
     }
 }

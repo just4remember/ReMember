@@ -30,7 +30,7 @@ class ClickerStore(private val context: Context, private val dao: GameDao) {
             ?: ClickerCatalog.parse(context.assets.open(CATALOG).bufferedReader().use { it.readText() })
     }
 
-    suspend fun refreshCatalog(): ClickerCatalog? = remoteCatalog.refresh()
+    internal suspend fun refreshCatalog(): ClickerCatalogRefresh = remoteCatalog.refresh()
 
     /** null — игры ещё не было (или сохранение не читается). */
     suspend fun load(): Save? = dao.clicker()?.let { row ->

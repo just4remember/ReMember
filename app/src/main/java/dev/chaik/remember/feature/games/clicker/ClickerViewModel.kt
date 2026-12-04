@@ -51,36 +51,39 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
             save?.let { applyAway(System.currentTimeMillis() - it.savedAt) }
             if (visible) {
                 startTicking()
-                refreshCatalog()
+                startCatalogRefresh()
             }
         }
     }
 
     /** Экран снова виден: начислить время отсутствия и запустить доход. */
     fun onForeground() {
+        if (visible) return
         visible = true
         backgroundAt?.let { applyAway(System.currentTimeMillis() - it) }
         backgroundAt = null
         startTicking()
-        refreshCatalog()
+        startCatalogRefresh()
     }
 
-    private fun refreshCatalog() {
+    private fun startCatalogRefresh() {
         if (engine == null || catalogRefresh?.isActive == true) return
         catalogRefresh = viewModelScope.launch {
-            for (pause in CATALOG_RETRY_DELAYS_MS) {
-                delay(pause)
-                if (!visible) return@launch
-                val catalog = store.refreshCatalog() ?: continue
-                if (catalog != engine?.catalog) engine = ClickerEngine(catalog)
-                return@launch
+            while (isActive && visible) {
+                val refresh = store.refreshCatalog()
+                val catalog = refresh.catalog
+                if (catalog != null && catalog != engine?.catalog) engine = ClickerEngine(catalog)
+                delay(refresh.delayMillis)
             }
         }
     }
 
     /** Экран скрыт (ушли, свернули): остановить доход и сохранить. */
     fun onBackground() {
+        if (!visible) return
         visible = false
+        catalogRefresh?.cancel()
+        catalogRefresh = null
         ticking?.cancel()
         ticking = null
         if (engine == null) return
@@ -265,7 +268,6 @@ class ClickerViewModel(private val store: ClickerStore) : ViewModel() {
         const val TICK_MS = 333L
         const val AUTOSAVE_MS = 15_000L
         const val AWAY_NOTICE_MS = 60_000L
-        val CATALOG_RETRY_DELAYS_MS = listOf(0L, 2_000L, 5_000L)
         const val DEBUG_SPEED = 100
     }
 }
