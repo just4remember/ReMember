@@ -124,6 +124,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -425,8 +426,6 @@ private fun DayCard(
                 delay(180)
                 displayed = DayCardFrame(day)
             }
-            val load = repository.puzzle(day)
-            val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
             suspend fun decodeArt(file: java.io.File): coil3.Image? {
                 val request = ImageRequest.Builder(context)
                     .data(file)
@@ -435,14 +434,18 @@ private fun DayCard(
                     .build()
                 return (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image
             }
-            val cachedArt = puzzle?.let { repository.cardArt(it, downloadMissing = false) }
-            placeholder.cancel()
-            val art = cachedArt?.let { decodeArt(it) }
-            val needsArt = puzzle?.cardImage != null && cachedArt == null
-            displayed = DayCardFrame(day, load, art, artLoading = needsArt)
-            if (needsArt) {
-                val downloaded = repository.cardArt(puzzle)?.let { decodeArt(it) }
-                displayed = DayCardFrame(day, load, downloaded)
+            repository.observePuzzle(day).collectLatest { load ->
+                val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
+                val artPuzzle = puzzle?.takeUnless { it.partnership?.inGameOnly == false }
+                val cachedArt = artPuzzle?.let { repository.cardArt(it, downloadMissing = false) }
+                placeholder.cancel()
+                val art = cachedArt?.let { decodeArt(it) }
+                val needsArt = artPuzzle?.cardImage != null && cachedArt == null
+                displayed = DayCardFrame(day, load, art, artLoading = needsArt)
+                if (needsArt) {
+                    val downloaded = repository.cardArt(artPuzzle)?.let { decodeArt(it) }
+                    displayed = DayCardFrame(day, load, downloaded)
+                }
             }
         }
     }
@@ -483,6 +486,7 @@ private fun DayCardContent(
 ) {
     val (day, load, art, artLoading) = frame
     val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
+    val cardPartner = puzzle?.partnership?.takeUnless { it.inGameOnly }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     RaskobkiCard(
@@ -507,27 +511,32 @@ private fun DayCardContent(
                     SkeletonBox(Modifier.weight(1f).height(14.dp))
                 }
             } else {
-            Text(
-                when {
-                    !ready -> "—"
-                    state?.c == true -> stringResource(R.string.raskobki_found)
-                    else -> stringResource(R.string.raskobki_waiting)
-                },
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-            puzzle?.cardText?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            }
-            // Картинка выпуска — как на сайте, без подложки; между текстом карточки и эпохой с регионом
-            art?.let { image ->
-                Image(
-                    painter = remember(image, context) { image.asPainter(context) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
+            if (puzzle != null && cardPartner != null) {
+                RaskobkiPartnerDetails(cardPartner, puzzle.cardText)
+            } else {
+                Text(
+                    when {
+                        !ready -> "—"
+                        state?.c == true -> stringResource(R.string.raskobki_found)
+                        else -> stringResource(R.string.raskobki_waiting)
+                    },
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
                 )
-            } ?: if (artLoading) SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp) else Unit
+                puzzle?.cardText?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (art != null) {
+                    Image(
+                        painter = remember(art, context) { art.asPainter(context) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
+                    )
+                } else if (artLoading) {
+                    SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp)
+                }
+            }
             if (puzzle != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PuzzleLabel(stringResource(R.string.raskobki_era), puzzle.era, Modifier.weight(1f))

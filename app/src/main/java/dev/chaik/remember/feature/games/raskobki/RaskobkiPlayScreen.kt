@@ -133,7 +133,7 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
     var load by remember { mutableStateOf<RaskobkiLoad?>(null) }
     LaunchedEffect(attempt) {
         load = null
-        load = repository.puzzle(day)
+        repository.observePuzzle(day).collect { load = it }
     }
 
     when (val current = load) {
@@ -345,6 +345,7 @@ private fun RaskobkiField(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         ) {
+            puzzle.partnership?.let { RaskobkiPartnerDetails(it) }
             val nodes = remember(puzzle) { puzzle.nodes() }
             val solvedCount = nodes.count { it.id in state.s }
             RaskobkiKicker(stringResource(R.string.raskobki_fragments, solvedCount, nodes.size))
@@ -552,6 +553,7 @@ private fun RaskobkiResult(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
+        puzzle.partnership?.let { RaskobkiPartnerDetails(it) }
         if (pending) RaskobkiPendingSync()
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),

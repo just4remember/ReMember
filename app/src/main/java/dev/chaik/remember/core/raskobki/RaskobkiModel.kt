@@ -78,6 +78,7 @@ data class RaskobkiPuzzle(
     /** Картинка выпуска (SVG), как на карточке дня на сайте; null — нет. */
     val cardImage: String? = null,
     val schemaVersion: Long = 1,
+    val partnership: RaskobkiPartnership? = null,
 ) {
     val total: Int get() = nodes().size
 

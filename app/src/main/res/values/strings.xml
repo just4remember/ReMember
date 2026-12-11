@@ -1309,6 +1309,9 @@
     <string name="raskobki_next_month">Следующий месяц</string>
     <string name="raskobki_found">Находка раскрыта</string>
     <string name="raskobki_waiting">Находка ждёт</string>
+    <string name="raskobki_partner_heading">Ра[скобки] × %1$s</string>
+    <string name="raskobki_partner_release">Партнёрский выпуск</string>
+    <string name="raskobki_partner_logo">Логотип %1$s</string>
     <string name="raskobki_start">Начать раскобки</string>
     <string name="raskobki_continue">Продолжить раскобки</string>
     <string name="raskobki_show_result">Открыть результат</string>

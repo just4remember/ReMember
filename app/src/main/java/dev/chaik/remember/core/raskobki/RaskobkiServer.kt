@@ -48,6 +48,19 @@ internal data class RaskobkiProgressRoute private constructor(val accounts: Stri
 }
 
 @Serializable
+data class RaskobkiPartnership(
+    val partnerName: String = "",
+    val eventName: String = "",
+    val logoUrl: String? = null,
+    val inGameOnly: Boolean = false,
+)
+
+@Serializable
+internal data class RaskobkiPresentation(val cardText: String, val partnership: RaskobkiPartnership?) {
+    fun applyTo(puzzle: RaskobkiPuzzle) = puzzle.copy(cardText = cardText, partnership = partnership)
+}
+
+@Serializable
 internal data class RaskobkiServerRelease(
     val schemaVersion: Int,
     val answerModel: String,
@@ -64,6 +77,7 @@ internal data class RaskobkiServerRelease(
     val sourceUrl: String? = null,
     val root: List<Part>,
     val fragments: Map<String, Fragment>,
+    val partnership: RaskobkiPartnership? = null,
 ) {
     @Serializable
     data class Part(val text: String? = null, val fragmentId: String? = null)
@@ -124,6 +138,7 @@ internal data class RaskobkiServerRelease(
             root = tree,
             cardImage = cardImage?.takeIf { it.startsWith(BuildConfig.RASKOBKI_ART_PREFIX) },
             schemaVersion = PUBLIC_RELEASE_SCHEMA,
+            partnership = partnership,
         )
     }.getOrNull()
 

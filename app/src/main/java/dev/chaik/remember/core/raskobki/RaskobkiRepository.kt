@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,7 +61,7 @@ sealed interface RaskobkiLoad {
 data class RaskobkiAccount(val uid: String, val email: String, val name: String?)
 
 /**
- * Ра[скобки]: выпуски, прогресс на телефоне и аккаунт сайта. Выпуск скачивается один раз и лежит
+ * Ра[скобки]: выпуски, прогресс на телефоне и аккаунт сайта. Выпуск хранится
  * в кеше, данные аккаунта читаются не чаще раза в 5 минут — каждое чтение стоит автору игры денег.
  */
 class RaskobkiRepository(context: Context) {
@@ -90,6 +91,8 @@ class RaskobkiRepository(context: Context) {
     )
     internal val config: StateFlow<RaskobkiConfig> = _config
     private var nextConfigCheck = 0L
+    private class PresentationCheck(val lock: Mutex = Mutex(), var retryAt: Long = 0)
+    private val presentationChecks = mutableMapOf<LocalDate, PresentationCheck>()
 
     /** false — аккаунт есть, но его результатов ещё нет: решённый выпуск выглядел бы нерешённым. */
     val ready: StateFlow<Boolean> = _ready
@@ -190,6 +193,52 @@ class RaskobkiRepository(context: Context) {
                 }
             }.getOrNull()
 
+    internal fun observePuzzle(day: LocalDate) = flow {
+        val load = puzzle(day)
+        emit(load)
+        if (load is RaskobkiLoad.Ready) {
+            val updated = refreshCachedPresentation(load.puzzle)
+            if (updated != null && updated != load.puzzle) emit(RaskobkiLoad.Ready(updated))
+        }
+    }
+
+    private suspend fun refreshCachedPresentation(puzzle: RaskobkiPuzzle): RaskobkiPuzzle? = withContext(Dispatchers.IO) {
+        val day = puzzle.day
+        val key = presentationKey(day)
+        if (prefs.contains(key)) return@withContext cachedPresentation(day)?.applyTo(puzzle)
+        val check = synchronized(presentationChecks) {
+            presentationChecks.getOrPut(day) { PresentationCheck() }
+        }
+        check.lock.withLock {
+            if (prefs.contains(key)) return@withLock cachedPresentation(day)?.applyTo(puzzle)
+            val now = SystemClock.elapsedRealtime()
+            if (now < check.retryAt || _config.value.mode == RaskobkiMode.WEBSITE ||
+                networkMonitor.current().type == NetworkType.NONE
+            ) return@withLock null
+
+            check.retryAt = now + SYNC_INTERVAL_MS
+            val data = try {
+                RaskobkiApi.release(day)
+            } catch (error: java.io.IOException) {
+                logAdapterFailure("release presentation", error)
+                return@withLock null
+            }
+            val fresh = decodeRelease(data, day)?.takeIf { it.puzzleId == puzzle.puzzleId } ?: return@withLock null
+            val presentation = RaskobkiPresentation(fresh.cardText, fresh.partnership)
+            synchronized(this@RaskobkiRepository) {
+                if (_config.value.mode == RaskobkiMode.WEBSITE) return@withLock null
+                // Обновляем только оформление. Старое дерево и идентификаторы прогресса сохраняются.
+                prefs.edit { putString(key, json.encodeToString(RaskobkiPresentation.serializer(), presentation)) }
+            }
+            presentation.applyTo(puzzle)
+        }
+    }
+
+    private fun cachedPresentation(day: LocalDate): RaskobkiPresentation? =
+        prefs.getString(presentationKey(day), null)?.takeIf { it.isNotEmpty() }?.let {
+            runCatching { json.decodeFromString<RaskobkiPresentation>(it) }.getOrNull()
+        }
+
     suspend fun puzzle(day: LocalDate): RaskobkiLoad = withContext(Dispatchers.IO) {
         if (day < RaskobkiStart || day > raskobkiToday()) return@withContext RaskobkiLoad.OnlyOnSite
         val cached = prefs.getString(adapterPuzzleKey(day), null)
@@ -200,7 +249,7 @@ class RaskobkiRepository(context: Context) {
         if (cachedPuzzle != null) {
             if (_config.value.mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
             if (BuildConfig.DEBUG) Log.d(TAG, "release $day loaded from cache")
-            return@withContext RaskobkiLoad.Ready(cachedPuzzle)
+            return@withContext RaskobkiLoad.Ready(cachedPresentation(day)?.applyTo(cachedPuzzle) ?: cachedPuzzle)
         }
         if (refreshConfig().mode == RaskobkiMode.WEBSITE) return@withContext RaskobkiLoad.WebsiteMode
         if (networkMonitor.current().type == NetworkType.NONE) {
@@ -226,6 +275,7 @@ class RaskobkiRepository(context: Context) {
             if (latestData != cached && current != null && current.contentRevision > puzzle.contentRevision) current else {
                 prefs.edit {
                     putString(adapterPuzzleKey(day), data)
+                    putString(presentationKey(day), "")
                     remove(puzzleKey(day))
                 }
                 puzzle
@@ -771,6 +821,7 @@ class RaskobkiRepository(context: Context) {
 
     private fun puzzleKey(day: LocalDate) = "$PUZZLE_PREFIX$day"
     private fun adapterPuzzleKey(day: LocalDate) = "adapter_puzzle_$day"
+    private fun presentationKey(day: LocalDate) = "adapter_presentation_$day"
     private fun stateKey(day: LocalDate) = "$STATE_PREFIX$day"
 
     private companion object {

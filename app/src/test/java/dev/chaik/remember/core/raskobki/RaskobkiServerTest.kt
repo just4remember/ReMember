@@ -41,6 +41,30 @@ class RaskobkiServerTest {
     }
 
     @Test
+    fun cachedReleaseCanReceivePartnerPresentationWithoutChangingGameplay() {
+        val cached = checkNotNull(json.decodeFromString<RaskobkiServerRelease>(release).toPuzzle(day))
+        assertNull(cached.partnership)
+        val updatedRelease = release.replace(
+            "\"cardText\": \"Карточка\"",
+            """
+                "cardText": "Описание выпуска",
+                "partnership": {
+                    "partnerName": "N + 1", "eventName": "Нобелевская специальная",
+                    "logoUrl": "https://example.test/partner.png", "inGameOnly": true
+                }
+            """.trimIndent(),
+        )
+        val fresh = checkNotNull(json.decodeFromString<RaskobkiServerRelease>(updatedRelease).toPuzzle(day))
+        val partner = RaskobkiPartnership("N + 1", "Нобелевская специальная", "https://example.test/partner.png", true)
+        assertEquals(partner, fresh.partnership)
+        val presentation = RaskobkiPresentation(fresh.cardText, fresh.partnership)
+        val stored = json.encodeToString(RaskobkiPresentation.serializer(), presentation)
+        val migrated = json.decodeFromString<RaskobkiPresentation>(stored).applyTo(cached)
+        assertEquals(cached.copy(cardText = "Описание выпуска", partnership = partner), migrated)
+        assertEquals("outer", migrated.match("слово", setOf("inner"))?.id)
+    }
+
+    @Test
     fun rejectsBrokenOrUnsupportedRelease() {
         val data = json.decodeFromString<RaskobkiServerRelease>(release)
         assertNull(data.toPuzzle(day.plusDays(1)))

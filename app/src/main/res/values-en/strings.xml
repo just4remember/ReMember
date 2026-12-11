@@ -1214,6 +1214,9 @@
     <string name="raskobki_reveals">Whole words shown</string>
     <string name="raskobki_open_site">To site</string>
     <string name="raskobki_home_title">Find of the day</string>
+    <string name="raskobki_partner_heading">Ra[skobki] × %1$s</string>
+    <string name="raskobki_partner_release">Partner release</string>
+    <string name="raskobki_partner_logo">%1$s logo</string>
     <string name="raskobki_home_lead">Answers to clues become words in the next level of clues. Solve layer by layer until the whole event is uncovered</string>
     <string name="raskobki_streak">Streak</string>
     <plurals name="raskobki_days_word">
