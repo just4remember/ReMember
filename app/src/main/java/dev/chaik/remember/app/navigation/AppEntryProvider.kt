@@ -26,6 +26,10 @@ import dev.chaik.remember.feature.games.raskobki.RaskobkiPlayRoute
 import dev.chaik.remember.feature.games.raskobki.RaskobkiPlayScreen
 import dev.chaik.remember.feature.games.raskobki.RaskobkiProfileRoute
 import dev.chaik.remember.feature.games.raskobki.RaskobkiProfileScreen
+import dev.chaik.remember.feature.games.raskobki.RaskobkiAchievementsRoute
+import dev.chaik.remember.feature.games.raskobki.RaskobkiAchievementsScreen
+import dev.chaik.remember.feature.games.raskobki.RaskobkiAvatarEditorRoute
+import dev.chaik.remember.feature.games.raskobki.RaskobkiAvatarEditorScreen
 import dev.chaik.remember.feature.games.raskobki.RaskobkiRoute
 import dev.chaik.remember.feature.games.raskobki.RaskobkiScreen
 import dev.chaik.remember.feature.gym.GymRoute
@@ -181,7 +185,15 @@ fun appEntryProvider(backStack: NavBackStack<NavKey>): (NavKey) -> NavEntry<NavK
                 onOpenProfile = { backStack.add(RaskobkiProfileRoute) },
             )
         }
-        entry<RaskobkiProfileRoute> { RaskobkiProfileScreen(onBack = back) }
+        entry<RaskobkiProfileRoute> {
+            RaskobkiProfileScreen(
+                onBack = back,
+                onOpenAchievements = { backStack.add(RaskobkiAchievementsRoute) },
+                onEditAvatar = { backStack.add(RaskobkiAvatarEditorRoute) },
+            )
+        }
+        entry<RaskobkiAchievementsRoute> { RaskobkiAchievementsScreen(onBack = back) }
+        entry<RaskobkiAvatarEditorRoute> { RaskobkiAvatarEditorScreen(onBack = back) }
         entry<RaskobkiPlayRoute> { RaskobkiPlayScreen(route = it, onBack = back) }
         entry<SettingsRoute> { SettingsScreen(onBack = back, onOpen = { backStack.add(it) }) }
         entry<RemindersRoute> { RemindersScreen(onBack = back) }

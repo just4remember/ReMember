@@ -190,6 +190,8 @@ fun RaskobkiScreen(
     val config by repository.config.collectAsState()
     val pendingReleases by repository.pendingReleases.collectAsState()
     var calendar by remember { mutableStateOf(false) }
+    var simulated by remember { mutableStateOf<RaskobkiAwardNotice?>(null) }
+    val session = remember(account) { repository.session() }
     val scope = rememberCoroutineScope()
     val today by produceState(raskobkiToday()) {
         while (true) {
@@ -232,6 +234,7 @@ fun RaskobkiScreen(
         modifier = modifier,
         onBack = onBack,
         actions = {
+            RaskobkiAwardDebugButton { simulated = RaskobkiAwardNotice() }
             val current = account
             if (current == null) {
                 TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.raskobki_sign_in)) }
@@ -276,6 +279,7 @@ fun RaskobkiScreen(
             )
         }
     }
+    RaskobkiAwardNotifications(repository, session, simulated)
     if (calendar) {
         CalendarDialog(
             today = today,
@@ -287,6 +291,10 @@ fun RaskobkiScreen(
                 scope.launch { pager.scrollToPage(ChronoUnit.DAYS.between(RaskobkiStart, it).toInt()) }
             },
             onDismiss = { calendar = false },
+            onSimulate = {
+                calendar = false
+                simulated = RaskobkiAwardNotice()
+            },
         )
     }
 }
@@ -639,6 +647,7 @@ private fun CalendarDialog(
     streak: List<LocalDate>,
     onPick: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
+    onSimulate: () -> Unit,
 ) {
     val first = YearMonth.from(RaskobkiStart)
     val months = ChronoUnit.MONTHS.between(first, YearMonth.from(today)).toInt() + 1
@@ -697,8 +706,11 @@ private fun CalendarDialog(
                         MonthCells(first.plusMonths(page.toLong()), cell, today, progress, totals, streak, onPick)
                     }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
-                    Text(stringResource(R.string.editor_close))
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    RaskobkiAwardDebugButton(onSimulate)
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.editor_close))
+                    }
                 }
             }
         }

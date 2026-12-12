@@ -110,7 +110,7 @@ internal fun RaskobkiColorPreview() {
 /** «Как играть»: короткое объяснение и маленькая игра без штрафов. Открытое окно останавливает таймер. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RaskobkiTutorial(onDismiss: () -> Unit) {
+internal fun RaskobkiTutorial(onDismiss: () -> Unit, onCompleted: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     var state by remember { mutableStateOf(RaskobkiState()) }
     var input by remember { mutableStateOf(TextFieldValue()) }
@@ -120,6 +120,7 @@ internal fun RaskobkiTutorial(onDismiss: () -> Unit) {
 
     fun solve(node: RaskobkiNode) {
         state = state.copy(s = state.s + node.id, x = state.x + (node.id to DemoAnswers.getValue(node.id)))
+        if (state.s.size == DemoPuzzle.total) onCompleted()
         input = TextFieldValue()
         wrong = false
         note = when (node.id) {

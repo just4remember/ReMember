@@ -78,7 +78,12 @@ data object RaskobkiProfileRoute : NavKey
 /** Профиль Ра[скобок]: вход по ссылке из письма или данные аккаунта. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RaskobkiProfileScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun RaskobkiProfileScreen(
+    onBack: () -> Unit,
+    onOpenAchievements: () -> Unit,
+    onEditAvatar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val repository = LocalContext.current.appContainer.raskobki
     val account by repository.account.collectAsState()
 
@@ -94,7 +99,7 @@ fun RaskobkiProfileScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 .padding(16.dp),
         ) {
             val current = account
-            if (current == null) SignIn(repository) else Signed(current, repository)
+            if (current == null) SignIn(repository) else Signed(current, repository, onOpenAchievements, onEditAvatar)
             HorizontalDivider()
             ColorSetting(R.string.raskobki_bracket_color, raskobkiBracketColor(), repository.bracketColor.collectAsState().value != null, repository::setBracketColor)
             ColorSetting(R.string.raskobki_answer_color, raskobkiAnswerColor(), repository.answerColor.collectAsState().value != null, repository::setAnswerColor)
@@ -256,7 +261,12 @@ private fun Step(number: Int, @StringRes text: Int) {
 }
 
 @Composable
-private fun Signed(account: RaskobkiAccount, repository: RaskobkiRepository) {
+private fun Signed(
+    account: RaskobkiAccount,
+    repository: RaskobkiRepository,
+    onOpenAchievements: () -> Unit,
+    onEditAvatar: () -> Unit,
+) {
     val context = LocalContext.current
     val progress by repository.progress.collectAsState()
     var confirm by remember { mutableStateOf(false) }
@@ -273,6 +283,9 @@ private fun Signed(account: RaskobkiAccount, repository: RaskobkiRepository) {
             )
             Text(account.email, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+    OutlinedButton(onClick = onEditAvatar) {
+        Text(stringResource(R.string.raskobki_avatar_edit))
     }
     if (LocalAppSettings.current.raskobkiStreak) {
         Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -292,6 +305,7 @@ private fun Signed(account: RaskobkiAccount, repository: RaskobkiRepository) {
         Text(stringResource(R.string.raskobki_best_score), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(stats.best.toString(), fontWeight = FontWeight.Bold)
     }
+    RaskobkiRecentAchievements(repository, account.uid, onOpenAchievements)
     Text(
         stringResource(R.string.raskobki_name_on_site),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,14 +350,15 @@ private fun Signed(account: RaskobkiAccount, repository: RaskobkiRepository) {
     }
 }
 
-/** Кружок с первой буквой имени или почты. */
+/** Аватар аккаунта. Пока изображение недоступно, показывает первую букву имени или почты. */
 @Composable
 internal fun RaskobkiAvatar(account: RaskobkiAccount, size: Int) {
+    val png = rememberRaskobkiAvatar(account.avatar)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
     ) {
-        Text(
+        if (png != null) RaskobkiAvatarImage(png, Modifier.size(size.dp)) else Text(
             (account.name ?: account.email).take(1).uppercase(),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             fontWeight = FontWeight.Bold,

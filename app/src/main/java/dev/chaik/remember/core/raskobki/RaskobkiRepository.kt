@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -58,7 +60,12 @@ sealed interface RaskobkiLoad {
     data object Failed : RaskobkiLoad
 }
 
-data class RaskobkiAccount(val uid: String, val email: String, val name: String?)
+data class RaskobkiAccount(
+    val uid: String,
+    val email: String,
+    val name: String?,
+    val avatar: RaskobkiAvatarSettings? = null,
+)
 
 /**
  * Ра[скобки]: выпуски, прогресс на телефоне и аккаунт сайта. Выпуск хранится
@@ -154,10 +161,72 @@ class RaskobkiRepository(context: Context) {
     @Synchronized
     private fun current(session: Session) = session.generation == generation && session.uid == _account.value?.uid
 
+    internal val achievements = RaskobkiAchievements(prefs, ::current, ::idToken) { uid, releaseId ->
+        prefs.contains(pendingKey(uid, releaseId))
+    }
+    private val achievementSync = Channel<Session>(Channel.CONFLATED)
+
+    internal fun recordAchievements(
+        session: Session, releaseId: String? = null, facts: Set<String> = emptySet(),
+        activity: Boolean = false, evidence: RaskobkiReturnEvidence? = null,
+    ) {
+        val events = buildList {
+            facts.forEach { add(RaskobkiAchievementEvent(releaseId, fact = it)) }
+            if (activity) add(RaskobkiAchievementEvent(releaseId, activity = raskobkiToday().toString()))
+            if (evidence != null) add(RaskobkiAchievementEvent(releaseId, evidence = evidence))
+        }
+        if (achievements.enqueue(session, events)) achievementSync.trySend(session)
+    }
+    internal val avatarRenderer = RaskobkiAvatarRenderer(context.applicationContext)
+    internal val referrals = RaskobkiReferrals(prefs, ::current, ::idToken)
+
+    internal suspend fun saveAvatar(session: Session, options: Map<String, Int>) = withContext(Dispatchers.IO) {
+        val uid = checkNotNull(session.uid)
+        syncLock.withLock {
+            check(current(session))
+            val token = checkNotNull(idToken(session))
+            val path = "public_profiles/$uid"
+            val snapshot = RaskobkiApi.readDocument(path, token)
+            val updateTime = checkNotNull((snapshot["updateTime"] as? JsonPrimitive)?.contentOrNull)
+            val existing = RaskobkiAvatarSettings.fromProfile(firestoreFields(snapshot["fields"] as? JsonObject))
+            check(existing?.engine == null || existing.engine == RASKOBKI_AVATAR_ENGINE)
+            val updated = RaskobkiAvatarSettings(existing?.seed, RASKOBKI_AVATAR_ENGINE, options)
+            val fields = firestoreMap(buildJsonObject {
+                put("avatar", buildJsonObject {
+                    put("engine", RASKOBKI_AVATAR_ENGINE)
+                    put("options", buildJsonObject { options.forEach { (key, value) -> put(key, value) } })
+                })
+            })
+            check(current(session))
+            RaskobkiApi.write(path, fields, token, updateTime)
+            synchronized(this@RaskobkiRepository) {
+                if (!current(session)) return@withLock
+                val account = checkNotNull(_account.value)
+                prefs.edit { putString(KEY_AVATAR, json.encodeToString(RaskobkiAvatarSettings.serializer(), updated)) }
+                _account.value = account.copy(avatar = updated)
+            }
+        }
+    }
+
     init {
         scope.launch {
+            for (session in achievementSync) {
+                delay(1_200)
+                if (networkMonitor.current().type != NetworkType.NONE && current(session)) {
+                    flushPending(session)
+                    referrals.flush(session)
+                    if (achievements.hasPending(session)) achievements.refresh(session, force = true)
+                }
+            }
+        }
+        scope.launch {
             networkMonitor.observe().collect { network ->
-                if (network.type != NetworkType.NONE) flushPending(session())
+                if (network.type != NetworkType.NONE) {
+                    val session = session()
+                    flushPending(session)
+                    referrals.flush(session)
+                    if (achievements.hasPending(session)) achievements.refresh(session, force = true)
+                }
             }
         }
     }
@@ -372,6 +441,7 @@ class RaskobkiRepository(context: Context) {
         val keys = pendingKeys(uid)
         if (keys.isEmpty()) return
         val token = idToken(session) ?: return
+        var completedRelease: String? = null
         for (key in keys) {
             if (!current(session)) break
             val pending = readPending(key) ?: continue
@@ -384,12 +454,20 @@ class RaskobkiRepository(context: Context) {
                         if (readPending(key) == pending) prefs.edit { remove(key) }
                         _pendingReleases.value = pendingReleaseIds(uid)
                         mergeCloudState(day, merged)
+                        referrals.record(uid, pending.releaseId, merged.c)
+                        if (merged.c) completedRelease = pending.releaseId
                     }
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 logFailure("save result", error)
+            }
+        }
+        completedRelease?.let { releaseId ->
+            scope.launch {
+                referrals.flush(session)
+                achievements.refresh(session, force = true, releaseId = releaseId)
             }
         }
     }
@@ -525,10 +603,13 @@ class RaskobkiRepository(context: Context) {
             prefs.edit {
                 putString(KEY_UID, signedIn.uid)
                 putString(KEY_EMAIL, email)
-                if (previous.uid != signedIn.uid) remove(KEY_NAME)
+                if (previous.uid != signedIn.uid) {
+                    remove(KEY_NAME)
+                    remove(KEY_AVATAR)
+                }
             }
             _ready.value = false
-            _account.value = RaskobkiAccount(signedIn.uid, email, null)
+            _account.value = readAccount()
             _pendingReleases.value = pendingReleaseIds(signedIn.uid)
             syncedAt = 0L
             pendingKeys(signedIn.uid).mapNotNull(::readPending).forEach { pending ->
@@ -557,6 +638,7 @@ class RaskobkiRepository(context: Context) {
             remove(KEY_UID)
             remove(KEY_EMAIL)
             remove(KEY_NAME)
+            remove(KEY_AVATAR)
             remove(KEY_TOKEN)
         }
     }
@@ -580,17 +662,36 @@ class RaskobkiRepository(context: Context) {
 
     private suspend fun syncNow(session: Session, route: RaskobkiProgressRoute) {
         val uid = session.uid ?: return
-        val account = synchronized(this) {
+        synchronized(this) {
             if (!current(session) || activeProgressRoute() != route ||
                 syncedRoute == route && syncedAt != 0L && SystemClock.elapsedRealtime() - syncedAt < SYNC_INTERVAL_MS
             ) return
-            _account.value ?: return
+            if (_account.value == null) return
         }
         val parent = route.parent(uid) ?: return
         val token = idToken(session) ?: return
-        val name = runCatching {
-            RaskobkiApi.document("public_profiles/$uid", token).text("displayName")
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        val profile = try {
+            RaskobkiApi.document("public_profiles/$uid", token)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            logAdapterFailure("public profile", error)
+            null
+        }
+        if (profile != null) {
+            val name = profile.text("displayName").takeIf { it.isNotBlank() }
+            val avatar = RaskobkiAvatarSettings.fromProfile(profile)
+            val cachedAvatar = avatar?.let { json.encodeToString(RaskobkiAvatarSettings.serializer(), it) }
+            synchronized(this) {
+                if (!current(session) || activeProgressRoute() != route) return
+                val account = _account.value ?: return
+                prefs.edit {
+                    if (name != null) putString(KEY_NAME, name)
+                    putString(KEY_AVATAR, cachedAvatar)
+                }
+                _account.value = account.copy(name = name ?: account.name, avatar = avatar)
+            }
+        }
         val canonical = runCatching { RaskobkiApi.collection(parent, route.results, token) }
             .onFailure { logFailure("player results", it) }.getOrThrow()
         if (!current(session) || activeProgressRoute() != route) return
@@ -621,10 +722,6 @@ class RaskobkiRepository(context: Context) {
 
         synchronized(this) {
             if (!current(session) || activeProgressRoute() != route) return
-            if (name != null) {
-                prefs.edit { putString(KEY_NAME, name) }
-                _account.value = account.copy(name = name)
-            }
             canonicalStates.forEach(::mergeCloudState)
             cloud.values.forEach { record ->
                 val day = runCatching { LocalDate.parse(record.text("dayKey")) }.getOrNull() ?: return@forEach
@@ -659,7 +756,10 @@ class RaskobkiRepository(context: Context) {
 
     private fun readAccount(): RaskobkiAccount? {
         val uid = prefs.getString(KEY_UID, null) ?: return null
-        return RaskobkiAccount(uid, prefs.getString(KEY_EMAIL, null).orEmpty(), prefs.getString(KEY_NAME, null))
+        val avatar = prefs.getString(KEY_AVATAR, null)?.let {
+            runCatching { json.decodeFromString<RaskobkiAvatarSettings>(it) }.getOrNull()
+        }
+        return RaskobkiAccount(uid, prefs.getString(KEY_EMAIL, null).orEmpty(), prefs.getString(KEY_NAME, null), avatar)
     }
 
     private fun parseCloudState(state: JsonObject) = RaskobkiState(
@@ -838,6 +938,7 @@ class RaskobkiRepository(context: Context) {
         const val KEY_UID = "uid"
         const val KEY_EMAIL = "email"
         const val KEY_NAME = "name"
+        const val KEY_AVATAR = "avatar"
         const val KEY_TOKEN = "refresh_token"
         const val KEY_BRACKET_COLOR = "bracket_color"
         const val KEY_ANSWER_COLOR = "answer_color"
