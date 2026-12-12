@@ -1313,9 +1313,16 @@
     <string name="raskobki_achievements_recent">Последние достижения</string>
     <string name="raskobki_achievements_show_all">Посмотреть все</string>
     <string name="raskobki_avatar_edit">Редактировать аватар</string>
+    <string name="raskobki_profile_edit">Правка профиля</string>
+    <string name="raskobki_profile_edit_nickname">Изменить никнейм</string>
+    <string name="raskobki_avatar_categories">Категории</string>
+    <string name="raskobki_avatar_live_preview">Предпросмотр</string>
     <string name="raskobki_avatar_preview">Аватар игрока</string>
     <string name="raskobki_avatar_load_error">Не удалось загрузить редактор аватара.</string>
     <string name="raskobki_avatar_save_error">Не удалось сохранить аватар. Попробуйте ещё раз.</string>
+    <string name="raskobki_avatar_save_changes">Сохранить изменения?</string>
+    <string name="raskobki_avatar_unsaved_message">Изменения аватара ещё не сохранены.</string>
+    <string name="raskobki_avatar_discard_changes">Выйти без сохранения</string>
     <string name="raskobki_achievements_count">%1$d из %2$d</string>
     <string name="raskobki_achievements_new_count">новых: %1$d</string>
     <string name="raskobki_achievements_all">Все</string>

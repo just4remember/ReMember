@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -371,7 +370,7 @@ private fun Signed(
                 )
             }
             FilledTonalIconButton(onClick = onEditAvatar, modifier = Modifier.padding(end = 8.dp)) {
-                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.raskobki_avatar_edit))
+                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.raskobki_profile_edit))
             }
         }
     }
@@ -446,25 +445,27 @@ private fun ProfileStat(value: Int, @StringRes label: Int, modifier: Modifier) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountActions(repository: RaskobkiRepository) {
     val context = LocalContext.current
     var confirm by rememberSaveable { mutableStateOf(false) }
     val linkLabelStyle = MaterialTheme.typography.bodySmall
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        val padding = PaddingValues(horizontal = 10.dp)
-        OutlinedButton(onClick = { openRaskobkiSite(context) }, contentPadding = padding) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+    ) {
+        val padding = PaddingValues(horizontal = 7.dp, vertical = 4.dp)
+        OutlinedButton(onClick = { openRaskobkiSite(context) }, modifier = Modifier.weight(1f).fillMaxHeight(), contentPadding = padding) {
             Text("[ ]", color = raskobkiBracketColor(), fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.raskobki_open_site), style = linkLabelStyle)
         }
-        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_PATREON) }, contentPadding = padding) {
+        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_PATREON) }, modifier = Modifier.weight(1f).fillMaxHeight(), contentPadding = padding) {
             Icon(painterResource(R.drawable.ic_raskobki_patreon), null, Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Patreon", style = linkLabelStyle)
         }
-        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_BOOSTY) }, contentPadding = padding) {
+        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_BOOSTY) }, modifier = Modifier.weight(1f).fillMaxHeight(), contentPadding = padding) {
             Icon(painterResource(R.drawable.ic_raskobki_boosty), null, Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Boosty", style = linkLabelStyle)

@@ -1246,6 +1246,13 @@
     <string name="raskobki_achievements_recent">Recent achievements</string>
     <string name="raskobki_achievements_show_all">View all</string>
     <string name="raskobki_avatar_edit">Edit avatar</string>
+    <string name="raskobki_profile_edit">Edit profile</string>
+    <string name="raskobki_profile_edit_nickname">Edit nickname</string>
+    <string name="raskobki_avatar_categories">Categories</string>
+    <string name="raskobki_avatar_live_preview">Preview</string>
+    <string name="raskobki_avatar_save_changes">Save changes?</string>
+    <string name="raskobki_avatar_unsaved_message">Your avatar changes have not been saved yet.</string>
+    <string name="raskobki_avatar_discard_changes">Leave without saving</string>
     <string name="raskobki_avatar_preview">Player avatar</string>
     <string name="raskobki_avatar_load_error">Couldn’t load the avatar editor.</string>
     <string name="raskobki_avatar_save_error">Couldn’t save the avatar. Try again.</string>
