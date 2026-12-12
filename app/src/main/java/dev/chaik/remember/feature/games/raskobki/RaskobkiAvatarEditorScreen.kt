@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
@@ -267,19 +268,26 @@ internal fun RaskobkiAvatarEditorScreen(onBack: () -> Unit) {
     if (leaveDialog) {
         AlertDialog(
             onDismissRequest = { leaveDialog = false },
-            title = { Text(stringResource(R.string.raskobki_avatar_save_changes)) },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.raskobki_avatar_save_changes), Modifier.weight(1f))
+                    IconButton(onClick = { leaveDialog = false }) {
+                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.editor_close))
+                    }
+                }
+            },
             text = { Text(stringResource(R.string.raskobki_avatar_unsaved_message)) },
             confirmButton = {
                 TextButton(onClick = ::saveAndClose) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { leaveDialog = false }) { Text(stringResource(R.string.action_cancel)) }
-                    TextButton(onClick = {
-                        leaveDialog = false
-                        onBack()
-                    }) { Text(stringResource(R.string.raskobki_avatar_discard_changes)) }
-                }
+                TextButton(onClick = {
+                    leaveDialog = false
+                    onBack()
+                }) { Text(stringResource(R.string.raskobki_avatar_discard_changes)) }
             },
         )
     }

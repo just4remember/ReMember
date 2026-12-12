@@ -1,24 +1,31 @@
 package dev.chaik.remember.feature.games.raskobki
 
-import android.content.Intent
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,9 +133,8 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repository = context.appContainer.raskobki
     val account by repository.account.collectAsState()
-    val uid = account?.uid ?: return
     val session = repository.session()
-    if (session.uid != uid) return
+    val uid = account?.uid?.takeIf { it == session.uid }
     val achievements = repository.achievements
     val current by achievements.collection.collectAsState()
     val collection = current.takeIf { it.uid == uid }
@@ -138,13 +145,8 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable(uid) { mutableStateOf(AchievementFilter.ALL) }
     var selected by remember(uid) { mutableStateOf<RaskobkiAchievement?>(null) }
-    var inviting by remember(uid) { mutableStateOf(false) }
-    var inviteError by remember(uid) { mutableStateOf(false) }
-    val count = if (progress != null && entries.isNotEmpty()) {
-        stringResource(R.string.raskobki_achievements_count, earned, entries.size)
-    } else null
-
-    LaunchedEffect(session) { achievements.refresh(session) }
+    val colors = MaterialTheme.colorScheme
+    LaunchedEffect(session, uid) { if (uid != null) achievements.refresh(session) }
     val visible = entries.filter {
         when (filter) {
             AchievementFilter.ALL -> true
@@ -153,99 +155,70 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
         }
     }
     ScreenScaffold(title = stringResource(R.string.raskobki_achievements), onBack = onBack) { padding ->
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp, vertical = 8.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().background(colors.surfaceContainerLow).padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            TextButton(enabled = !inviting, onClick = {
-                inviting = true
-                inviteError = false
-                scope.launch {
-                    try {
-                        val link = repository.referrals.inviteLink(session)
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
-                        context.appContainer.appLock.allowExternal()
-                        context.startActivity(Intent.createChooser(send, null))
-                    } catch (error: kotlinx.coroutines.CancellationException) {
-                        throw error
-                    } catch (_: Exception) {
-                        inviteError = true
-                    } finally {
-                        inviting = false
+            if (uid == null) {
+                item { ProfileCard { Text(stringResource(R.string.raskobki_profile_sign_in_required)) } }
+                return@LazyColumn
+            }
+
+            item(key = "summary") {
+                ProfileCard {
+                    if (progress != null) AchievementProgress(earned, entries.size, unseen)
+                    if (collection == null || collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (collection?.failed == true) {
+                        Text(stringResource(R.string.raskobki_achievements_error), color = colors.error)
+                        TextButton(onClick = { scope.launch { achievements.refresh(session, force = true) } }) {
+                            Text(stringResource(R.string.game_raskobki_retry))
+                        }
                     }
                 }
-            }) { Text(stringResource(R.string.raskobki_invite)) }
-            if (inviteError) Text(stringResource(R.string.raskobki_invite_error), color = MaterialTheme.colorScheme.error)
-            if (count != null) {
-                Text(
-                    if (unseen > 0) "$count · " + stringResource(R.string.raskobki_achievements_new_count, unseen) else count,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            if (collection == null || collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (collection?.failed == true) {
-                Text(stringResource(R.string.raskobki_achievements_error), color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { scope.launch { achievements.refresh(session, force = true) } }) {
-                    Text(stringResource(R.string.game_raskobki_retry))
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AchievementFilter.entries.forEach { option ->
-                    FilterChip(
-                        selected = filter == option,
-                        onClick = { filter = option },
-                        label = { Text(stringResource(option.label)) },
-                    )
+            item(key = "filters") {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AchievementFilter.entries.forEach { option ->
+                        FilterChip(
+                            selected = filter == option,
+                            onClick = { filter = option },
+                            label = { Text(stringResource(option.label)) },
+                            shape = RoundedCornerShape(13.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.surfaceContainerLowest,
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary,
+                            ),
+                        )
+                    }
                 }
             }
             if (visible.isEmpty() && progress != null) {
-                Text(
-                    stringResource(
-                        if (filter == AchievementFilter.NEW) R.string.raskobki_achievements_no_new
-                        else R.string.raskobki_achievements_empty,
-                    ),
-                    modifier = Modifier.padding(vertical = 12.dp),
-                )
-            }
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(visible, key = { it.id }) { item ->
-                    val isEarned = progress?.earned(item.id) == true
-                    val isNew = progress?.isNew(item.id) == true
-                    Card(
-                        onClick = {
-                            selected = item
-                            if (isNew) scope.launch { achievements.markSeen(session, item.id) }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            AsyncImage(
-                                model = item.imageUrl(item.thumbnail ?: item.image),
-                                contentDescription = null,
-                                modifier = Modifier.size(44.dp),
-                                alpha = if (isEarned) 1f else 0.48f,
-                            )
-                            Text(item.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                stringResource(
-                                    when {
-                                        isNew -> R.string.raskobki_achievement_new
-                                        isEarned -> R.string.raskobki_achievement_obtained
-                                        else -> R.string.raskobki_achievement_locked
-                                    },
-                                ),
-                                color = if (isNew) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
+                item(key = "empty") {
+                    ProfileCard {
+                        Text(
+                            stringResource(
+                                if (filter == AchievementFilter.NEW) R.string.raskobki_achievements_no_new
+                                else R.string.raskobki_achievements_empty,
+                            ),
+                        )
                     }
+                }
+            }
+            itemsIndexed(visible, key = { _, item -> "achievement:" + item.id }) { index, item ->
+                val isNew = progress?.isNew(item.id) == true
+                AchievementRow(
+                    item = item,
+                    earned = progress?.earned(item.id) == true,
+                    isNew = isNew,
+                    first = index == 0,
+                    last = index == visible.lastIndex,
+                ) {
+                    selected = item
+                    if (isNew) scope.launch { achievements.markSeen(session, item.id) }
                 }
             }
         }
@@ -274,5 +247,102 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
             },
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(android.R.string.ok)) } },
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AchievementProgress(earned: Int, total: Int, unseen: Int) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        stringResource(R.string.raskobki_achievements_progress_title),
+        style = MaterialTheme.typography.labelLarge,
+        color = colors.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(earned.toString(), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.raskobki_achievements_total, total),
+                modifier = Modifier.padding(bottom = 4.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        if (unseen > 0) {
+            Surface(shape = RoundedCornerShape(14.dp), color = colors.primaryContainer) {
+                Text(
+                    stringResource(R.string.raskobki_achievements_new_count, unseen),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onPrimaryContainer,
+                )
+            }
+        }
+    }
+    LinearProgressIndicator(
+        progress = { if (total == 0) 0f else earned.toFloat() / total },
+        modifier = Modifier.fillMaxWidth().height(7.dp),
+        trackColor = colors.surfaceContainerHigh,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
+}
+
+@Composable
+private fun AchievementRow(
+    item: RaskobkiAchievement,
+    earned: Boolean,
+    isNew: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val top = if (first) 18.dp else 0.dp
+    val bottom = if (last) 18.dp else 0.dp
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = colors.surfaceContainerLowest,
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 70.dp).padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = if (earned) colors.secondaryContainer else colors.surfaceContainerHigh,
+                ) {
+                    AsyncImage(
+                        model = item.imageUrl(item.thumbnail ?: item.image),
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp).padding(5.dp),
+                        alpha = if (earned) 1f else 0.48f,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(item.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(when {
+                            isNew -> R.string.raskobki_achievement_new
+                            earned -> R.string.raskobki_achievement_obtained
+                            else -> R.string.raskobki_achievement_locked
+                        }),
+                        color = if (isNew) colors.primary else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
+            }
+            if (!last) HorizontalDivider(Modifier.padding(start = 72.dp, end = 12.dp))
+        }
     }
 }

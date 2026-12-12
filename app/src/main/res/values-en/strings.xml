@@ -1233,6 +1233,15 @@
     <string name="raskobki_open_site">To site</string>
     <string name="raskobki_home_title">Find of the day</string>
     <string name="raskobki_achievements">Achievements</string>
+    <string name="raskobki_achievements_progress_title">Achievements earned</string>
+    <string name="raskobki_achievements_total">of %1$d</string>
+    <string name="raskobki_profile_sign_in_required">Sign in to your Raskobki profile to open this section.</string>
+    <string name="raskobki_expedition">Expedition Team</string>
+    <string name="raskobki_expedition_share_description">Share your profile link so someone can see your expedition and add you as a friend.</string>
+    <string name="raskobki_expedition_copy_profile">Copy profile link</string>
+    <string name="raskobki_expedition_incoming">Incoming requests</string>
+    <string name="raskobki_expedition_outgoing">Sent requests</string>
+    <string name="raskobki_expedition_requests_unavailable">Friend requests are currently available on the game website.</string>
     <string name="raskobki_achievements_for_release">Achievements for this puzzle</string>
     <string name="raskobki_achievement_popup">Achievement earned</string>
     <string name="raskobki_achievement_debug_menu">Cheat menu</string>
@@ -1252,7 +1261,7 @@
     <string name="raskobki_avatar_live_preview">Preview</string>
     <string name="raskobki_avatar_save_changes">Save changes?</string>
     <string name="raskobki_avatar_unsaved_message">Your avatar changes have not been saved yet.</string>
-    <string name="raskobki_avatar_discard_changes">Leave without saving</string>
+    <string name="raskobki_avatar_discard_changes">Don’t save</string>
     <string name="raskobki_avatar_preview">Player avatar</string>
     <string name="raskobki_avatar_load_error">Couldn’t load the avatar editor.</string>
     <string name="raskobki_avatar_save_error">Couldn’t save the avatar. Try again.</string>

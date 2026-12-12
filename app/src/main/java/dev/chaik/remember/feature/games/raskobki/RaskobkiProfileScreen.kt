@@ -100,6 +100,7 @@ data object RaskobkiProfileRoute : NavKey
 fun RaskobkiProfileScreen(
     onBack: () -> Unit,
     onOpenAchievements: () -> Unit,
+    onOpenExpedition: () -> Unit,
     onEditAvatar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -122,7 +123,7 @@ fun RaskobkiProfileScreen(
             if (current == null) {
                 ProfileCard { SignIn(repository) }
             } else {
-                Signed(current, repository, onOpenAchievements, onEditAvatar)
+                Signed(current, repository, onOpenAchievements, onOpenExpedition, onEditAvatar)
             }
             ProfileHeading(R.string.raskobki_profile_appearance)
             ProfileCard {
@@ -334,6 +335,7 @@ private fun Signed(
     account: RaskobkiAccount,
     repository: RaskobkiRepository,
     onOpenAchievements: () -> Unit,
+    onOpenExpedition: () -> Unit,
     onEditAvatar: () -> Unit,
 ) {
     val progress by repository.progress.collectAsState()
@@ -394,7 +396,7 @@ private fun Signed(
     RaskobkiRecentAchievements(repository, account.uid, onOpenAchievements)
     Row(verticalAlignment = Alignment.CenterVertically) {
         ProfileHeading(R.string.raskobki_profile_friends, Modifier.weight(1f))
-        ProfileSectionLink(R.string.raskobki_profile_all_friends, enabled = false) {}
+        ProfileSectionLink(R.string.raskobki_profile_all_friends, onClick = onOpenExpedition)
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(5) {
