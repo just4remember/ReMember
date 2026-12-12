@@ -186,7 +186,7 @@ fun attemptKey(normalized: String): String {
  * сегодня или вчера. Возвращает длину текущей серии и дни, входящие в неё.
  */
 fun raskobkiStreak(completed: Map<LocalDate, RaskobkiState>, today: LocalDate): List<LocalDate> {
-    val days = completed.filter { (day, state) -> state.c && countsForStreak(day, state.completedAt) }.keys
+    val days = streakDays(completed)
     var cursor = if (today in days) today else today.minusDays(1)
     return buildList {
         while (cursor in days) {
@@ -195,6 +195,21 @@ fun raskobkiStreak(completed: Map<LocalDate, RaskobkiState>, today: LocalDate): 
         }
     }
 }
+
+fun raskobkiLongestStreak(completed: Map<LocalDate, RaskobkiState>): Int {
+    var previous: LocalDate? = null
+    var length = 0
+    var longest = 0
+    for (day in streakDays(completed).sorted()) {
+        length = if (previous == day.minusDays(1)) length + 1 else 1
+        longest = maxOf(longest, length)
+        previous = day
+    }
+    return longest
+}
+
+private fun streakDays(completed: Map<LocalDate, RaskobkiState>): Set<LocalDate> =
+    completed.filter { (day, state) -> state.c && countsForStreak(day, state.completedAt) }.keys
 
 /** Результат аккаунта важнее незаконченного прогресса, законченный прогресс подробнее результата. */
 fun mergeWithResults(results: Map<LocalDate, RaskobkiState>, local: Map<LocalDate, RaskobkiState>): Map<LocalDate, RaskobkiState> =

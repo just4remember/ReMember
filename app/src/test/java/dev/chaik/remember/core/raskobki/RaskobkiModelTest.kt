@@ -120,6 +120,19 @@ class RaskobkiModelTest {
     }
 
     @Test
+    fun `рекорд серии учитывает прошлые серии и пропускает закрытый позже выпуск`() {
+        val today = LocalDate.of(2026, 12, 12)
+        val progress = (0..5).associate { offset ->
+            val day = today.minusDays(offset.toLong())
+            day to doneOn(if (offset == 2) today else day)
+        }
+
+        assertEquals(2, raskobkiStreak(progress, today).size)
+        assertEquals(3, raskobkiLongestStreak(progress))
+        assertEquals(0, raskobkiLongestStreak(emptyMap()))
+    }
+
+    @Test
     fun `код входа находится и в завёрнутой ссылке`() {
         assertEquals("abc", parseOobCode("https://x.app/__/auth/action?mode=signIn&oobCode=abc&apiKey=k"))
         assertEquals("abc", parseOobCode(" https://x.app/?link=https%3A%2F%2Fy.app%2F%3FoobCode%3Dabc%26mode%3DsignIn "))

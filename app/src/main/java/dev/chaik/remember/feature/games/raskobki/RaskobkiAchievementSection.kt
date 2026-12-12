@@ -11,15 +11,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import androidx.navigation3.runtime.NavKey
@@ -72,20 +76,48 @@ internal fun RaskobkiRecentAchievements(repository: RaskobkiRepository, uid: Str
         }.take(8)
 
     LaunchedEffect(session) { achievements.refresh(session) }
-    Text(stringResource(R.string.raskobki_achievements_recent), style = MaterialTheme.typography.titleMedium)
-    if (recent.isNotEmpty()) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(recent, key = { it.id }) { achievement ->
-                AsyncImage(
-                    model = achievement.imageUrl(achievement.thumbnail ?: achievement.image),
-                    contentDescription = achievement.title,
-                    modifier = Modifier.size(56.dp),
-                )
-            }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ProfileHeading(R.string.raskobki_achievements, Modifier.weight(1f))
+        TextButton(onClick = onOpen) {
+            Text(stringResource(R.string.raskobki_achievements_show_all))
         }
     }
-    OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.raskobki_achievements_show_all))
+    ProfileCard {
+        if (recent.isEmpty()) {
+            when {
+                collection == null || collection.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                collection.failed -> Text(stringResource(R.string.raskobki_achievements_error))
+                else -> Text(stringResource(R.string.raskobki_achievements_empty))
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(recent, key = { it.id }) { achievement ->
+                    Column(
+                        Modifier.width(72.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            AsyncImage(
+                                model = achievement.imageUrl(achievement.thumbnail ?: achievement.image),
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp).padding(6.dp),
+                            )
+                        }
+                        Text(
+                            achievement.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

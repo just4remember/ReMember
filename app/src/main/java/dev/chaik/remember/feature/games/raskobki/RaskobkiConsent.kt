@@ -2,6 +2,7 @@ package dev.chaik.remember.feature.games.raskobki
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,14 +50,18 @@ internal fun RaskobkiConsentScreen(metrics: RaskobkiMetrics, onBack: () -> Unit,
 /** Блок профиля: состояние согласия и условия, которые можно перечитать. */
 @Composable
 internal fun RaskobkiConsentSection(accepted: Boolean, showTerms: Boolean, onShowTerms: (Boolean) -> Unit, metrics: RaskobkiMetrics) {
-    Text(stringResource(R.string.raskobki_consent_title), fontWeight = FontWeight.Bold)
-    Text(
-        stringResource(if (accepted) R.string.raskobki_consent_on else R.string.raskobki_consent_off),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    OutlinedButton(onClick = { onShowTerms(true) }, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.raskobki_consent_read))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.raskobki_consent_title), fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(if (accepted) R.string.raskobki_consent_on else R.string.raskobki_consent_off),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        TextButton(onClick = { onShowTerms(true) }) {
+            Text(stringResource(R.string.raskobki_consent_read))
+        }
     }
     if (showTerms) {
         AlertDialog(

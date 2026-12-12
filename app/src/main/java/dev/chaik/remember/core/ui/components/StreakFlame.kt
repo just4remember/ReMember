@@ -72,6 +72,7 @@ fun StreakFlame(
     suffix: String? = null,
     pausedUntil: LocalDate? = null,
     spareDay: Boolean = false,
+    secondary: Boolean = false,
 ) {
     var showLevels by remember { mutableStateOf(false) }
     val description = pluralStringResource(R.plurals.today_streak, days, days)
@@ -85,13 +86,19 @@ fun StreakFlame(
             .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         Icon(if (pausedUntil != null) Icons.Filled.AcUnit else Icons.Filled.LocalFireDepartment, null, tint = color, modifier = Modifier.size(22.dp))
-        Text(days.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+        val textColor = if (secondary) MaterialTheme.colorScheme.onSurfaceVariant else color
+        Text(
+            days.toString(),
+            style = if (secondary) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = textColor,
+        )
         suffix?.let {
             Text(
                 it,
-                fontSize = 16.sp,
+                fontSize = if (secondary) 14.sp else 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (secondary) textColor else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 4.dp),
             )
         }

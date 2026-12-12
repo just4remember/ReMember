@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -75,6 +76,7 @@ internal fun RaskobkiAvatarImage(
     png: String,
     modifier: Modifier = Modifier,
     description: String? = stringResource(R.string.raskobki_avatar_preview),
+    shape: Shape = CircleShape,
 ) {
     val bitmap = remember(png) {
         val bytes = Base64.decode(png, Base64.DEFAULT)
@@ -84,7 +86,7 @@ internal fun RaskobkiAvatarImage(
     Image(
         bitmap = bitmap,
         contentDescription = description,
-        modifier = modifier.clip(CircleShape),
+        modifier = modifier.clip(shape),
     )
 }
 

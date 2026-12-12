@@ -1181,6 +1181,24 @@
     <string name="game_raskobki_retry">Retry</string>
     <string name="raskobki_sign_in">Sign in</string>
     <string name="raskobki_account">Profile</string>
+    <string name="raskobki_profile_current_streak">Current streak</string>
+    <string name="raskobki_profile_longest_streak">Longest streak</string>
+    <plurals name="raskobki_profile_days">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="raskobki_profile_finds">Finds</string>
+    <string name="raskobki_profile_record">Best score</string>
+    <string name="raskobki_profile_friends">Friends</string>
+    <string name="raskobki_profile_all_friends">All friends</string>
+    <string name="raskobki_profile_friends_unavailable">The friends list is unavailable for now.</string>
+    <string name="raskobki_profile_appearance">Game appearance</string>
+    <string name="raskobki_profile_settings">Settings</string>
+    <string name="raskobki_profile_reminders">Reminders</string>
+    <string name="raskobki_profile_account_data">Data and account</string>
+    <string name="raskobki_profile_timer_full">Show in the game and results</string>
+    <string name="raskobki_profile_timer_result">Show in results only</string>
+    <string name="raskobki_profile_timer_hidden">Hide everywhere</string>
     <string name="raskobki_login_intro">Sign in to your raskobki.app account: streak, progress and results will be shared with the site. Sign-in uses a one-time link from an email, no password needed</string>
     <string name="raskobki_login_google">Google sign-in isn\'t available in the app. If you use Google on the site, enter the same email: it\'s usually the same account. After signing in, compare your name and streak with the site</string>
     <string name="raskobki_email">Email</string>

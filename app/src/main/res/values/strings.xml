@@ -1246,6 +1246,26 @@
     <string name="game_raskobki_retry">Повторить</string>
     <string name="raskobki_sign_in">Войти</string>
     <string name="raskobki_account">Профиль</string>
+    <string name="raskobki_profile_current_streak">Текущая серия</string>
+    <string name="raskobki_profile_longest_streak">Максимальная серия</string>
+    <plurals name="raskobki_profile_days">
+        <item quantity="one">день</item>
+        <item quantity="few">дня</item>
+        <item quantity="many">дней</item>
+        <item quantity="other">дня</item>
+    </plurals>
+    <string name="raskobki_profile_finds">Находки</string>
+    <string name="raskobki_profile_record">Рекорд</string>
+    <string name="raskobki_profile_friends">Друзья</string>
+    <string name="raskobki_profile_all_friends">Все друзья</string>
+    <string name="raskobki_profile_friends_unavailable">Список друзей пока недоступен.</string>
+    <string name="raskobki_profile_appearance">Оформление игры</string>
+    <string name="raskobki_profile_settings">Настройки</string>
+    <string name="raskobki_profile_reminders">Напоминания</string>
+    <string name="raskobki_profile_account_data">Данные и аккаунт</string>
+    <string name="raskobki_profile_timer_full">Показывать в игре и в результате</string>
+    <string name="raskobki_profile_timer_result">Только в результате</string>
+    <string name="raskobki_profile_timer_hidden">Скрыть полностью</string>
     <string name="raskobki_login_intro">Войдите в аккаунт сайта raskobki.app: серия, прогресс и результаты будут общими с сайтом. Вход работает по одноразовой ссылке из письма, пароль не нужен</string>
     <string name="raskobki_login_google">Вход через Google в приложении недоступен. Если вы входили на сайте через Google, укажите ту же почту: обычно это тот же аккаунт. После входа сверьте имя и серию с сайтом</string>
     <string name="raskobki_email">Почта</string>
