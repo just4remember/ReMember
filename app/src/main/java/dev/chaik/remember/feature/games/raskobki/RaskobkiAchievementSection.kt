@@ -78,9 +78,7 @@ internal fun RaskobkiRecentAchievements(repository: RaskobkiRepository, uid: Str
     LaunchedEffect(session) { achievements.refresh(session) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         ProfileHeading(R.string.raskobki_achievements, Modifier.weight(1f))
-        TextButton(onClick = onOpen) {
-            Text(stringResource(R.string.raskobki_achievements_show_all))
-        }
+        ProfileSectionLink(R.string.raskobki_achievements_show_all, onClick = onOpen)
     }
     ProfileCard {
         if (recent.isEmpty()) {

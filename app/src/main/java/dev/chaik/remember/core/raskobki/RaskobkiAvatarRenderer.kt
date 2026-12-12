@@ -40,7 +40,12 @@ internal class RaskobkiAvatarRenderer(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private var source: String? = null
 
-    suspend fun render(settings: RaskobkiAvatarSettings, categoryIndex: Int? = null, includeCategories: Boolean = false): Frame {
+    suspend fun render(
+        settings: RaskobkiAvatarSettings,
+        categoryIndex: Int? = null,
+        includeCategories: Boolean = false,
+        squareBackground: Boolean = false,
+    ): Frame {
         require(settings.engine == null || settings.engine == RASKOBKI_AVATAR_ENGINE)
         val script = loadSource()
         val seed = Json.encodeToString(settings.seed ?: "avatar")
@@ -50,6 +55,17 @@ internal class RaskobkiAvatarRenderer(private val context: Context) {
                 $script
                 const avatar = createStandardAvatar({ seed: $seed, avatar: $options });
                 const category = AVATAR_CATEGORIES[$categoryIndex];
+                let portrait = avatar.svg;
+                if ($squareBackground) {
+                    const svg = new DOMParser().parseFromString(portrait, "image/svg+xml").documentElement;
+                    const background = svg.firstElementChild;
+                    if (background?.localName === "rect" &&
+                        background.getAttribute("width") === "100" && background.getAttribute("height") === "100") {
+                        background.removeAttribute("rx");
+                        background.removeAttribute("ry");
+                        portrait = new XMLSerializer().serializeToString(svg);
+                    }
+                }
                 async function rasterize(svg, size) {
                     const image = new Image();
                     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.trim());
@@ -61,7 +77,7 @@ internal class RaskobkiAvatarRenderer(private val context: Context) {
                 }
                 const thumbnails = category ? category.items.filter(item => !item.color) : [];
                 const [png, variants] = await Promise.all([
-                    rasterize(avatar.svg, 320),
+                    rasterize(portrait, 320),
                     Promise.all(thumbnails.map(async item => {
                         const options = { ...avatar.options, [category.key]: item.index };
                         const variant = createStandardAvatar({ seed: $seed, avatar: options });

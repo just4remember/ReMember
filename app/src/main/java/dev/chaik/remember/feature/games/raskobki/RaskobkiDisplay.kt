@@ -57,7 +57,14 @@ internal fun RaskobkiDisplaySection() {
 private fun TimerOption(@StringRes label: Int, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = null,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onSelect,
+            )
             .padding(vertical = 12.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -75,7 +82,13 @@ private fun TimerOption(@StringRes label: Int, selected: Boolean, enabled: Boole
 private fun DisplaySwitch(@StringRes title: Int, @StringRes hint: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = checked,
+            interactionSource = null,
+            indication = null,
+            role = Role.Switch,
+            onValueChange = onChange,
+        ),
     ) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), fontWeight = FontWeight.SemiBold)

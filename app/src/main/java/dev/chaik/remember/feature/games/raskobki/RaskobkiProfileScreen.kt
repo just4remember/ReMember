@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,11 +41,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -86,6 +90,7 @@ import kotlinx.serialization.Serializable
 
 /** Важное предупреждение: оранжевый, красный оставлен для ошибок. */
 private val WarningColor = Color(0xFFFF9800)
+private val SignOutColor = Color(0xFFA82B31)
 
 @Serializable
 data object RaskobkiProfileRoute : NavKey
@@ -150,6 +155,14 @@ fun RaskobkiProfileScreen(
 @Composable
 internal fun ProfileHeading(@StringRes title: Int, modifier: Modifier = Modifier) {
     Text(stringResource(title), modifier, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+internal fun ProfileSectionLink(@StringRes label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(stringResource(label))
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+    }
 }
 
 @Composable
@@ -275,9 +288,6 @@ private fun ColorSetting(@StringRes title: Int, color: Color, custom: Boolean, o
     var picking by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(title), modifier = Modifier.weight(1f))
-        if (custom) {
-            TextButton(onClick = { onPick(null) }) { Text(stringResource(R.string.raskobki_color_reset)) }
-        }
         Box(
             Modifier
                 .size(36.dp)
@@ -289,11 +299,20 @@ private fun ColorSetting(@StringRes title: Int, color: Color, custom: Boolean, o
     if (picking) {
         ColorPickerDialog(
             initial = color.toArgb().toLong() and 0xFFFFFFFFL,
+            title = stringResource(title),
             onPick = {
                 onPick(it)
                 picking = false
             },
             onDismiss = { picking = false },
+            resetAction = if (custom) {
+                {
+                    TextButton(onClick = {
+                        onPick(null)
+                        picking = false
+                    }) { Text(stringResource(R.string.raskobki_color_reset)) }
+                }
+            } else null,
         )
     }
 }
@@ -332,12 +351,13 @@ private fun Signed(
             RaskobkiAvatar(
                 account, 92,
                 modifier = Modifier.width(92.dp).heightIn(min = 92.dp).fillMaxHeight(),
-                shape = RoundedCornerShape(0.dp),
+                shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                squareBackground = true,
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 Text(
                     account.name ?: stringResource(R.string.raskobki_no_name),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -357,30 +377,31 @@ private fun Signed(
     }
     ProfileCard {
         if (LocalAppSettings.current.raskobkiStreak) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ProfileStreak(R.string.raskobki_profile_current_streak, streak, Modifier.weight(1f))
+                VerticalDivider()
                 ProfileStreak(R.string.raskobki_profile_longest_streak, longest, Modifier.weight(1f), secondary = true)
             }
             HorizontalDivider()
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ProfileStat(progress.values.count { it.c }, R.string.raskobki_profile_finds, Modifier.weight(1f))
+            VerticalDivider()
             ProfileStat(stats.average, R.string.raskobki_average_score, Modifier.weight(1f))
+            VerticalDivider()
             ProfileStat(stats.best, R.string.raskobki_profile_record, Modifier.weight(1f))
         }
     }
     RaskobkiRecentAchievements(repository, account.uid, onOpenAchievements)
     Row(verticalAlignment = Alignment.CenterVertically) {
         ProfileHeading(R.string.raskobki_profile_friends, Modifier.weight(1f))
-        TextButton(onClick = {}, enabled = false) {
-            Text(stringResource(R.string.raskobki_profile_all_friends))
-        }
+        ProfileSectionLink(R.string.raskobki_profile_all_friends, enabled = false) {}
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         repeat(5) {
             ProfileCard(padded = false) {
                 Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -403,7 +424,12 @@ private fun Signed(
 @Composable
 private fun ProfileStreak(@StringRes title: Int, days: Int, modifier: Modifier, secondary: Boolean = false) {
     Column(modifier) {
-        Text(stringResource(title), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            stringResource(title),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (secondary) FontWeight.Medium else FontWeight.Bold,
+            color = if (secondary) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
         StreakFlame(
             days,
             suffix = pluralStringResource(R.plurals.raskobki_profile_days, days),
@@ -420,42 +446,54 @@ private fun ProfileStat(value: Int, @StringRes label: Int, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountActions(repository: RaskobkiRepository) {
     val context = LocalContext.current
     var confirm by rememberSaveable { mutableStateOf(false) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { openRaskobkiSite(context) }, modifier = Modifier.weight(1f)) {
-            Text("[]", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.raskobki_open_site))
+    val linkLabelStyle = MaterialTheme.typography.bodySmall
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        val padding = PaddingValues(horizontal = 10.dp)
+        OutlinedButton(onClick = { openRaskobkiSite(context) }, contentPadding = padding) {
+            Text("[ ]", color = raskobkiBracketColor(), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(R.string.raskobki_open_site), style = linkLabelStyle)
         }
-        OutlinedIconButton(onClick = { openRaskobkiLink(context, RASKOBKI_PATREON) }) {
-            Icon(painterResource(R.drawable.ic_raskobki_patreon), "Patreon")
+        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_PATREON) }, contentPadding = padding) {
+            Icon(painterResource(R.drawable.ic_raskobki_patreon), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Patreon", style = linkLabelStyle)
         }
-        OutlinedIconButton(onClick = { openRaskobkiLink(context, RASKOBKI_BOOSTY) }) {
-            Icon(painterResource(R.drawable.ic_raskobki_boosty), "Boosty")
+        OutlinedButton(onClick = { openRaskobkiLink(context, RASKOBKI_BOOSTY) }, contentPadding = padding) {
+            Icon(painterResource(R.drawable.ic_raskobki_boosty), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Boosty", style = linkLabelStyle)
         }
     }
-    Button(
-        onClick = { confirm = true },
-        modifier = Modifier.fillMaxWidth(),
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-    ) { Text(stringResource(R.string.raskobki_sign_out)) }
+    SignOutButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth())
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(stringResource(R.string.raskobki_sign_out)) },
             text = { Text(stringResource(R.string.raskobki_sign_out_text)) },
             confirmButton = {
-                TextButton(onClick = {
+                SignOutButton(onClick = {
                     confirm = false
                     repository.signOut()
-                }) { Text(stringResource(R.string.raskobki_sign_out)) }
+                })
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+@Composable
+private fun SignOutButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(containerColor = SignOutColor, contentColor = Color.White),
+    ) { Text(stringResource(R.string.raskobki_sign_out)) }
 }
 
 /** Аватар аккаунта. Пока изображение недоступно, показывает первую букву имени или почты. */
@@ -465,13 +503,19 @@ internal fun RaskobkiAvatar(
     size: Int,
     modifier: Modifier = Modifier.size(size.dp),
     shape: Shape = CircleShape,
+    squareBackground: Boolean = false,
 ) {
-    val png = rememberRaskobkiAvatar(account.avatar)
+    val png = rememberRaskobkiAvatar(account.avatar, squareBackground)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.background(MaterialTheme.colorScheme.primaryContainer, shape),
     ) {
-        if (png != null) RaskobkiAvatarImage(png, Modifier.size(size.dp), shape = shape) else Text(
+        if (png != null) RaskobkiAvatarImage(
+            png,
+            Modifier.matchParentSize(),
+            shape = shape,
+            contentScale = ContentScale.Crop,
+        ) else Text(
             (account.name ?: account.email).take(1).uppercase(),
             color = MaterialTheme.colorScheme.onPrimaryContainer,
             fontWeight = FontWeight.Bold,

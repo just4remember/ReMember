@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -54,13 +55,13 @@ import kotlinx.serialization.Serializable
 internal data object RaskobkiAvatarEditorRoute : NavKey
 
 @Composable
-internal fun rememberRaskobkiAvatar(settings: RaskobkiAvatarSettings?): String? {
+internal fun rememberRaskobkiAvatar(settings: RaskobkiAvatarSettings?, squareBackground: Boolean = false): String? {
     val renderer = LocalContext.current.appContainer.raskobki.avatarRenderer
-    var png by remember(settings) { mutableStateOf<String?>(null) }
-    LaunchedEffect(renderer, settings) {
+    var png by remember(settings, squareBackground) { mutableStateOf<String?>(null) }
+    LaunchedEffect(renderer, settings, squareBackground) {
         if (settings != null) {
             try {
-                png = renderer.render(settings).png
+                png = renderer.render(settings, squareBackground = squareBackground).png
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -77,6 +78,7 @@ internal fun RaskobkiAvatarImage(
     modifier: Modifier = Modifier,
     description: String? = stringResource(R.string.raskobki_avatar_preview),
     shape: Shape = CircleShape,
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val bitmap = remember(png) {
         val bytes = Base64.decode(png, Base64.DEFAULT)
@@ -87,6 +89,7 @@ internal fun RaskobkiAvatarImage(
         bitmap = bitmap,
         contentDescription = description,
         modifier = modifier.clip(shape),
+        contentScale = contentScale,
     )
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -71,6 +72,7 @@ internal fun RaskobkiReminderSection() {
             )
         }
         if (reminder.enabled) {
+            HorizontalDivider()
             OutlinedButton(onClick = { picking = true }) {
                 Icon(Icons.Outlined.Schedule, null, Modifier.padding(end = 8.dp))
                 Text(stringResource(R.string.raskobki_reminder_time, reminder.time.toString()))

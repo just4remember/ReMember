@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -59,6 +60,7 @@ fun ColorPickerDialog(
     minLightness: Float = MIN_LIGHTNESS,
     maxLightness: Float = MAX_LIGHTNESS,
     preview: (@Composable (Color) -> Unit)? = null,
+    resetAction: (@Composable () -> Unit)? = null,
 ) {
     val start = FloatArray(3).also { ColorUtils.colorToHSL(initial.toInt(), it) }
     var hue by remember { mutableFloatStateOf(start[0]) }
@@ -132,7 +134,12 @@ fun ColorPickerDialog(
         confirmButton = {
             TextButton(onClick = { onPick(color.toArgb().toLong() and 0xFFFFFFFFL) }) { Text(stringResource(R.string.action_ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = {
+            Row {
+                resetAction?.invoke()
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            }
+        },
     )
 }
 
