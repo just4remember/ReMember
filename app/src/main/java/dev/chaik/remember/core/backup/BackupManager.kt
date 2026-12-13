@@ -218,6 +218,7 @@ class BackupManager(
             runCatching { BackupSettings.restore(context, file.readText()) }
                 .onFailure { Log.w(TAG, "Не удалось вернуть настройки из копии", it) }
         }
+        BackupSettings.resetRaskobkiSession(context)
         // При запуске скажем, что в копию не входит: адрес и пароль копий на сервер, PIN, вход в игру
         if (withSettings) RestoreNotice.mark(context)
         dir.deleteRecursively()

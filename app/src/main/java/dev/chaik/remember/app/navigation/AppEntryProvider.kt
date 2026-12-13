@@ -184,6 +184,7 @@ fun appEntryProvider(backStack: NavBackStack<NavKey>): (NavKey) -> NavEntry<NavK
             RaskobkiScreen(
                 onBack = back,
                 onOpenDay = { backStack.add(RaskobkiPlayRoute(it.toString())) },
+                onOpenRelease = { id, secret -> backStack.add(RaskobkiPlayRoute(releaseId = id, secret = secret)) },
                 onOpenProfile = { backStack.add(RaskobkiProfileRoute) },
             )
         }

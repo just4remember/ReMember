@@ -17,6 +17,7 @@ internal data class RaskobkiConfig(
     val revision: Long,
     val mode: RaskobkiMode,
     val progressPathTemplate: String,
+    val syncIntervalSeconds: Int = 60,
 ) {
     fun progressRoute(): RaskobkiProgressRoute? =
         if (schemaVersion == 1 && revision > 0) RaskobkiProgressRoute.parse(progressPathTemplate) else null
@@ -34,6 +35,9 @@ internal data class RaskobkiProgressRoute private constructor(val accounts: Stri
 
     fun document(uid: String, day: LocalDate, releaseId: String): String? =
         parent(uid)?.takeIf { releaseId == "$day-q1" }?.let { "$it/$results/$releaseId" }
+
+    fun releaseDocument(uid: String, releaseId: String): String? =
+        parent(uid)?.takeIf { RaskobkiReleaseId.matches(releaseId) }?.let { "$it/$results/$releaseId" }
 
     companion object {
         private val CollectionId = Regex("[A-Za-z0-9_][A-Za-z0-9_-]{0,127}")
@@ -101,8 +105,9 @@ internal data class RaskobkiServerRelease(
     @Serializable
     data class Separator(val after: Int, val value: String)
 
-    fun toPuzzle(day: LocalDate): RaskobkiPuzzle? = runCatching {
-        require(schemaVersion == 1 && answerModel == "raskobki-v2" && date == day.toString() && releaseId == "$day-q1")
+    fun toPuzzle(day: LocalDate, expectedId: String = "$day-q1"): RaskobkiPuzzle? = runCatching {
+        require(schemaVersion == 1 && answerModel == "raskobki-v2" && date == day.toString() &&
+            releaseId == expectedId && RaskobkiReleaseId.matches(releaseId))
         require(artifactId.isNotBlank() && contentRevision > 0 && scoringVersion > 0)
         val seen = mutableSetOf<String>()
         fun parts(items: List<Part>, depth: Int): List<RaskobkiPart> {

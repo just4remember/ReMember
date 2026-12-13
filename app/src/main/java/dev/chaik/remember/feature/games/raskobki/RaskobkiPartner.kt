@@ -13,6 +13,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -24,7 +25,7 @@ import java.net.URI
 import java.util.Base64
 
 @Composable
-internal fun RaskobkiPartnerDetails(partner: RaskobkiPartnership, description: String = "") {
+internal fun RaskobkiPartnerDetails(partner: RaskobkiPartnership, description: String = "", compact: Boolean = false) {
     val context = LocalContext.current
     val logo = remember(partner.logoUrl, context) {
         partner.logoUrl?.let(::partnerLogoData)?.let {
@@ -37,14 +38,17 @@ internal fun RaskobkiPartnerDetails(partner: RaskobkiPartnership, description: S
         } else {
             stringResource(R.string.raskobki_partner_release)
         }
-        Text(heading, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Text(heading, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+            maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         if (partner.eventName.isNotBlank()) {
-            Text(partner.eventName, style = MaterialTheme.typography.titleMedium)
+            Text(partner.eventName, style = MaterialTheme.typography.titleMedium,
+                maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
         if (description.isNotBlank()) {
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                maxLines = if (compact) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
-        if (logo != null) {
+        if (logo != null && !compact) {
             AsyncImage(
                 model = logo,
                 contentDescription = partner.partnerName.takeIf { it.isNotBlank() }

@@ -33,7 +33,13 @@ internal suspend fun shareRaskobkiResult(
 ) {
     val title = context.getString(R.string.game_raskobki)
     val score = context.getString(R.string.raskobki_share_score, state.score)
-    val url = "${BuildConfig.RASKOBKI_SITE_URL}/${BuildConfig.RASKOBKI_PLAY_PATH}/${puzzle.day}"
+    val url = when {
+        puzzle.puzzleId == "${puzzle.day}-q1" ->
+            "${BuildConfig.RASKOBKI_SITE_URL}/${BuildConfig.RASKOBKI_PLAY_PATH}/${puzzle.day}"
+        puzzle.puzzleId in context.appContainer.raskobki.catalog.value.partners ->
+            "${BuildConfig.RASKOBKI_SITE_URL}/${puzzle.puzzleId}"
+        else -> BuildConfig.RASKOBKI_SITE_URL
+    }
     val image = withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, "raskobki-shares").apply { mkdirs() }
         val expireBefore = System.currentTimeMillis() - 24 * 60 * 60_000L

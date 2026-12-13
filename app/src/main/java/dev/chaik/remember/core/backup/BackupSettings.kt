@@ -31,7 +31,11 @@ internal object BackupSettings {
     /** Файл настроек и какие его ключи едут в копии. */
     private class Part(val file: String, val deviceProtected: Boolean = false, val keep: (String) -> Boolean = { true })
 
-    private val RASKOBKI_ACCOUNT = setOf("uid", "email", "name", "refresh_token", "pending_email", "results_saved")
+    private val RASKOBKI_ACCOUNT = setOf("uid", "email", "name", "avatar", "refresh_token", "pending_email", "results_saved")
+
+    private fun raskobkiCache(key: String) = key.startsWith("v2_game_") || key.startsWith("v2_secret_game_") ||
+        key.startsWith("puzzle_") || key.startsWith("adapter_puzzle_") || key.startsWith("adapter_presentation_") ||
+        key.startsWith("result_")
 
     private val parts = listOf(
         Part("settings") { it != "gender" },
@@ -42,7 +46,7 @@ internal object BackupSettings {
         Part("games"),
         // Отметки обучения: после восстановления оно не начнётся заново
         Part("tutorial"),
-        Part("raskobki") { it !in RASKOBKI_ACCOUNT },
+        Part("raskobki") { it !in RASKOBKI_ACCOUNT && !raskobkiCache(it) },
         // Готовый набор категорий карты уже ставили: иначе на новом телефоне удалённые вернутся
         Part("places"),
         // Города мирового времени на странице «Время»
@@ -75,6 +79,14 @@ internal object BackupSettings {
             editor.commit()
         }
         language?.let { AppLanguage.set(context, it) }
+    }
+
+    fun resetRaskobkiSession(context: Context) {
+        val preferences = context.getSharedPreferences("raskobki", Context.MODE_PRIVATE)
+        val editor = preferences.edit()
+        preferences.all.keys.filter { it in RASKOBKI_ACCOUNT || raskobkiCache(it) }.forEach(editor::remove)
+        editor.commit()
+        java.io.File(context.filesDir, "raskobki-art").listFiles()?.filter { it.isFile }?.forEach { it.delete() }
     }
 
     private fun prefs(context: Context, part: Part): SharedPreferences {

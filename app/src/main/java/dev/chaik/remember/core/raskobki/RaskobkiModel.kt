@@ -141,8 +141,11 @@ data class RaskobkiState(
     val e: Long = 0,
     val completedAt: Long? = null,
     val c: Boolean = false,
+    val paidHints: List<String> = emptyList(),
+    val paidReveals: List<String> = emptyList(),
 ) {
-    val score: Int get() = (100 - w * 2 - h.size * 5 - rv.size * 15).coerceAtLeast(0)
+    val score: Int get() = (100 - w * 2 - (h + paidHints).distinct().size * 5 -
+        (rv + paidReveals).distinct().size * 15).coerceAtLeast(0)
 }
 
 /** Сохранность находки по очкам. */
@@ -185,23 +188,25 @@ fun attemptKey(normalized: String): String {
  * Серия: дни подряд, закрытые в день выхода своего выпуска. Идёт, пока последний такой день —
  * сегодня или вчера. Возвращает длину текущей серии и дни, входящие в неё.
  */
-fun raskobkiStreak(completed: Map<LocalDate, RaskobkiState>, today: LocalDate): List<LocalDate> {
+fun raskobkiStreak(completed: Map<LocalDate, RaskobkiState>, today: LocalDate, skipped: Set<LocalDate> = emptySet()): List<LocalDate> {
     val days = streakDays(completed)
     var cursor = if (today in days) today else today.minusDays(1)
     return buildList {
-        while (cursor in days) {
-            add(cursor)
+        while (cursor in days || cursor in skipped) {
+            if (cursor in days) add(cursor)
             cursor = cursor.minusDays(1)
         }
     }
 }
 
-fun raskobkiLongestStreak(completed: Map<LocalDate, RaskobkiState>): Int {
+fun raskobkiLongestStreak(completed: Map<LocalDate, RaskobkiState>, skipped: Set<LocalDate> = emptySet()): Int {
     var previous: LocalDate? = null
     var length = 0
     var longest = 0
     for (day in streakDays(completed).sorted()) {
-        length = if (previous == day.minusDays(1)) length + 1 else 1
+        var preceding = day.minusDays(1)
+        while (preceding in skipped && preceding != previous) preceding = preceding.minusDays(1)
+        length = if (previous == preceding) length + 1 else 1
         longest = maxOf(longest, length)
         previous = day
     }
@@ -255,6 +260,8 @@ fun mergeStates(left: RaskobkiState, right: RaskobkiState): RaskobkiState = Rask
     e = maxOf(left.e, right.e),
     completedAt = listOfNotNull(left.completedAt, right.completedAt).minOrNull(),
     c = left.c || right.c,
+    paidHints = (left.paidHints + right.paidHints).distinct(),
+    paidReveals = (left.paidReveals + right.paidReveals).distinct(),
 )
 
 /** Код входа из ссылки в письме; ссылка может быть завёрнута в другую и закодирована. */

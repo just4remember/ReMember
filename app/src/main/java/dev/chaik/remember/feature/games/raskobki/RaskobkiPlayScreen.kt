@@ -105,7 +105,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class RaskobkiPlayRoute(val day: String) : NavKey
+data class RaskobkiPlayRoute(val day: String? = null, val releaseId: String? = null, val secret: Boolean = false) : NavKey
 
 private const val MAX_ATTEMPTS = 32
 
@@ -113,7 +113,8 @@ private const val MAX_ATTEMPTS = 32
 @Composable
 fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val day = remember(route) { LocalDate.parse(route.day) }
+    val day = remember(route) { route.day?.let(LocalDate::parse) }
+    val id = route.releaseId ?: "$day-q1"
     val repository = context.appContainer.raskobki
     val metrics = context.appContainer.raskobkiMetrics
     val consent by metrics.consent.collectAsState()
@@ -133,9 +134,11 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
     }
     var attempt by remember { mutableIntStateOf(0) }
     var load by remember { mutableStateOf<RaskobkiLoad?>(null) }
-    LaunchedEffect(attempt) {
+    val account by repository.account.collectAsState()
+    LaunchedEffect(route, attempt, account?.uid) {
         load = null
-        repository.observePuzzle(day).collect { load = it }
+        repository.syncCatalog()
+        load = repository.loadRelease(id, day, route.secret)
     }
 
     when (val current = load) {
@@ -155,7 +158,9 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
                     Text(stringResource(R.string.game_raskobki_error))
                     Button(onClick = { attempt++ }) { Text(stringResource(R.string.game_raskobki_retry)) }
                 }
-                TextButton(onClick = { openRaskobkiDay(context, day) }) { Text(stringResource(R.string.raskobki_open_website)) }
+                repository.websiteFor(id, day, route.secret)?.let { url ->
+                    TextButton(onClick = { openRaskobkiLink(context, url) }) { Text(stringResource(R.string.raskobki_open_website)) }
+                }
             }
         }
         else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -165,20 +170,22 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
 @Composable
 private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository, onBack: () -> Unit, modifier: Modifier) {
     val states by repository.progress.collectAsStateWithLifecycle()
+    val releaseStates by repository.releaseProgress.collectAsStateWithLifecycle()
     val pendingReleases by repository.pendingReleases.collectAsStateWithLifecycle()
-    val current = states[puzzle.day] ?: RaskobkiState()
+    val current = (if (puzzle.puzzleId == "${puzzle.day}-q1") states[puzzle.day] else releaseStates[puzzle.puzzleId])
+        ?: RaskobkiState()
     var help by remember { mutableStateOf(false) }
-    var revealFailure by remember(puzzle.day) { mutableStateOf<Any?>(null) }
+    var revealFailure by remember(puzzle.puzzleId) { mutableStateOf<Any?>(null) }
     val metrics = LocalContext.current.appContainer.raskobkiMetrics
-    LaunchedEffect(puzzle.day) {
+    LaunchedEffect(puzzle.puzzleId) {
         if (!current.c) metrics.opened(puzzle)
     }
     val account by repository.account.collectAsStateWithLifecycle()
     val session = remember(account) { repository.session() }
-    var achievementRun by remember(puzzle.day, session) { mutableStateOf(RaskobkiAchievementRun(puzzle, current, current.e * 1000)) }
-    var pausedAt by remember(puzzle.day, session) { mutableStateOf(0L) }
+    var achievementRun by remember(puzzle.puzzleId, session) { mutableStateOf(RaskobkiAchievementRun(puzzle, current, current.e * 1000)) }
+    var pausedAt by remember(puzzle.puzzleId, session) { mutableStateOf(0L) }
     var simulated by remember { mutableStateOf<RaskobkiAwardNotice?>(null) }
-    LaunchedEffect(puzzle.day, session, current.s) {
+    LaunchedEffect(puzzle.puzzleId, session, current.s) {
         repository.restoreSolvedAnswers(session, puzzle, current.s, current.x)
     }
 
@@ -186,7 +193,7 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.CREATED)
     val running = lifecycleState.isAtLeast(Lifecycle.State.RESUMED) && LocalTabVisible.current && !current.c && !help
-    var elapsed by remember(puzzle.day, session) { mutableDoubleStateOf(current.e.toDouble()) }
+    var elapsed by remember(puzzle.puzzleId, session) { mutableDoubleStateOf(current.e.toDouble()) }
     LaunchedEffect(session, current.c) {
         if (current.c) repository.achievements.refresh(session, releaseId = puzzle.puzzleId)
     }
@@ -205,13 +212,13 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
                 last = now
                 if (now - saved >= 5_000) {
                     saved = now
-                    val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
+                    val latest = repository.stateFor(puzzle) ?: RaskobkiState()
                     elapsed = maxOf(elapsed, latest.e.toDouble())
                     repository.save(session, puzzle, latest.copy(e = elapsed.toLong()))
                 }
             }
         } finally {
-            val latest = repository.progress.value[puzzle.day] ?: RaskobkiState()
+            val latest = repository.stateFor(puzzle) ?: RaskobkiState()
             if (!latest.c) {
                 pausedAt = SystemClock.elapsedRealtime()
                 repository.achievements.stayActive(session, puzzle.puzzleId, achievementRun)
@@ -304,7 +311,7 @@ private fun RaskobkiField(
     }
 
     fun solve(node: RaskobkiNode, answer: String, revealed: Boolean) {
-        val latest = repository.progress.value[puzzle.day] ?: state
+        val latest = repository.stateFor(puzzle) ?: state
         if (latest.c || node.id in latest.s) return
         val solved = latest.s + node.id
         val done = puzzle.nodes().all { it.id in solved }
@@ -347,7 +354,7 @@ private fun RaskobkiField(
             selectInput()
             return
         }
-        val latest = repository.progress.value[puzzle.day] ?: state
+        val latest = repository.stateFor(puzzle) ?: state
         if (latest.c) return
         val node = puzzle.match(raw, latest.s)
         if (node != null) {
@@ -476,7 +483,7 @@ private fun RaskobkiField(
                     enabled = !revealing,
                     onClick = {
                         if (!peeked) {
-                            val latest = repository.progress.value[puzzle.day] ?: state
+                            val latest = repository.stateFor(puzzle) ?: state
                             if (!latest.c && node.id !in latest.s && node.id !in latest.h &&
                                 repository.save(session, puzzle, latest.copy(h = latest.h + node.id, e = elapsed.toLong()))
                             ) {
@@ -608,7 +615,7 @@ private fun RaskobkiResult(
     val colors = MaterialTheme.colorScheme
     val settings = LocalAppSettings.current
     val grade = RaskobkiGrade.of(state.score)
-    var revealed by rememberSaveable(puzzle.day) { mutableStateOf(false) }
+    var revealed by rememberSaveable(puzzle.puzzleId) { mutableStateOf(false) }
     val hidden = !settings.raskobkiResults && !revealed
     val shape = RoundedCornerShape(20.dp)
     Column(

@@ -10,6 +10,7 @@ import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -43,6 +44,42 @@ internal object RaskobkiApi {
 
     fun release(day: LocalDate): String =
         download("$ADAPTER${BuildConfig.RASKOBKI_RELEASES_PATH}/$day", 1024 * 1024).decodeToString()
+
+    fun catalog(snapshot: Long?, configRevision: Long?): String = adapterPost("/sync", buildJsonObject {
+        put("snapshot", snapshot?.let(::JsonPrimitive) ?: JsonNull)
+        configRevision?.let { put("configRevision", it) }
+    }, 8 * 1024 * 1024)
+
+    fun release(releaseId: String): String {
+        require(RaskobkiReleaseId.matches(releaseId))
+        return download("$ADAPTER/api/raskobki/v2/releases/$releaseId", 1024 * 1024).decodeToString()
+    }
+
+    fun importSecret(url: String): String = adapterPost("/secret-links/import", buildJsonObject {
+        put("url", url)
+    }, 1024 * 1024)
+
+    private fun adapterPost(path: String, body: JsonObject, maxBytes: Int): String {
+        val connection = URL("$ADAPTER/api/raskobki/v2$path").openConnection() as HttpURLConnection
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = TIMEOUT_MS
+        connection.instanceFollowRedirects = false
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(body.toString().encodeToByteArray()) }
+            val status = connection.responseCode
+            if (status !in 200..299) throw RaskobkiApiException(status, "")
+            return connection.inputStream.use {
+                val bytes = it.readNBytes(maxBytes + 1)
+                if (bytes.size > maxBytes) throw IOException("слишком большой ответ")
+                bytes.decodeToString()
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     fun sendSignInMail(email: String) {
         request(

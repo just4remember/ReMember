@@ -339,10 +339,12 @@ private fun Signed(
     onEditAvatar: () -> Unit,
 ) {
     val progress by repository.progress.collectAsState()
+    val catalog by repository.catalog.collectAsState()
+    val extraProgress by repository.releaseProgress.collectAsState()
     val today = raskobkiToday()
-    val streak = remember(progress, today) { raskobkiStreak(progress, today).size }
-    val longest = remember(progress) { raskobkiLongestStreak(progress) }
-    val stats = remember(progress) { raskobkiStats(progress.values) }
+    val streak = remember(progress, today, catalog) { raskobkiStreak(progress, today, catalog.skippedDays).size }
+    val longest = remember(progress, catalog) { raskobkiLongestStreak(progress, catalog.skippedDays) }
+    val stats = remember(progress, extraProgress) { raskobkiStats(progress.values + extraProgress.values) }
 
     ProfileCard(padded = false) {
         Row(
@@ -386,7 +388,8 @@ private fun Signed(
             HorizontalDivider()
         }
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ProfileStat(progress.values.count { it.c }, R.string.raskobki_profile_finds, Modifier.weight(1f))
+            ProfileStat(progress.values.count { it.c } + extraProgress.values.count { it.c },
+                R.string.raskobki_profile_finds, Modifier.weight(1f))
             VerticalDivider()
             ProfileStat(stats.average, R.string.raskobki_average_score, Modifier.weight(1f))
             VerticalDivider()
