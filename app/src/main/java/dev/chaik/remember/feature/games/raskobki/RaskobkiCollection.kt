@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +18,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +86,12 @@ internal fun raskobkiDayStatus(status: String) = when (status) {
 }
 
 @Composable
-internal fun RaskobkiSections(section: RaskobkiSection, onSelect: (RaskobkiSection) -> Unit) {
+internal fun RaskobkiSections(
+    section: RaskobkiSection,
+    newDaily: Boolean,
+    newPartners: Boolean,
+    onSelect: (RaskobkiSection) -> Unit,
+) {
     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Row(Modifier.fillMaxWidth()) {
             RaskobkiSection.entries.forEach { item ->
@@ -94,10 +103,19 @@ internal fun RaskobkiSections(section: RaskobkiSection, onSelect: (RaskobkiSecti
                         .clickable(role = Role.Tab) { onSelect(item) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(item.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
-                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-                        color = if (active) accent else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold)
+                    Column(
+                        Modifier.padding(horizontal = 3.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
+                            Text(stringResource(R.string.raskobki_new_release), color = accent,
+                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        Text(stringResource(item.label), textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold)
+                    }
                     if (active) Box(Modifier.align(Alignment.BottomCenter).size(width = 32.dp, height = 3.dp)
                         .clip(RoundedCornerShape(2.dp)).background(accent))
                 }
@@ -127,93 +145,112 @@ internal fun RaskobkiCollection(
     var opened by rememberSaveable(section, account?.uid) { mutableStateOf<String?>(null) }
     var importStatus by remember(account?.uid) { mutableStateOf<RaskobkiSecretImport?>(null) }
     var importing by remember(account?.uid) { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
     val cards = remember(catalog, secret, secrets) {
         if (secret) secrets.map { it.card }
         else catalog.partners.values.sortedWith(compareByDescending<RaskobkiCatalogCard> { it.startDay }.thenBy { it.releaseId })
     }
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text(stringResource(if (secret) R.string.raskobki_secret_title else R.string.raskobki_partners_title),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        }
-        if (secret) {
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = if (secret) 72.dp else 0.dp)) {
             item {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.raskobki_add_link), style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold)
-                        if (account == null) {
-                            Text(stringResource(R.string.raskobki_secret_login))
-                            TextButton(onClick = onSignIn) { Text(stringResource(R.string.raskobki_sign_in)) }
-                        } else {
-                            OutlinedTextField(
-                                value = url, onValueChange = { url = it; importStatus = null },
-                                label = { Text(stringResource(R.string.raskobki_release_link_label)) }, singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                modifier = Modifier.fillMaxWidth(), enabled = !importing,
-                            )
-                            Button(
-                                enabled = url.isNotBlank() && !importing, modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    importing = true
-                                    scope.launch {
-                                        val result = repository.importSecret(url.trim())
-                                        importing = false
-                                        importStatus = result
-                                        if (result is RaskobkiSecretImport.Added) {
-                                            opened = result.releaseId
-                                            url = ""
-                                        }
-                                    }
-                                },
-                            ) { Text(stringResource(if (importing) R.string.raskobki_loading_release else R.string.raskobki_add_release)) }
-                            val message = when (importStatus) {
-                                RaskobkiSecretImport.Invalid -> R.string.raskobki_link_invalid
-                                RaskobkiSecretImport.Unavailable -> R.string.raskobki_link_unavailable
-                                RaskobkiSecretImport.Failed -> R.string.raskobki_source_unavailable
-                                RaskobkiSecretImport.SignIn -> R.string.raskobki_secret_login
-                                else -> null
+                Text(stringResource(if (secret) R.string.raskobki_secret_title else R.string.raskobki_partners_title),
+                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+            if (secret) {
+                item { Text(stringResource(R.string.raskobki_my_collection), fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge) }
+            }
+            if (cards.isEmpty()) {
+                item {
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (secret) Icon(Icons.Outlined.Lock, null, Modifier.padding(bottom = 8.dp))
+                            Text(stringResource(when {
+                                secret -> R.string.raskobki_no_secrets
+                                catalogFailed -> R.string.raskobki_source_unavailable
+                                catalog.snapshot == null -> R.string.raskobki_loading_release
+                                else -> R.string.raskobki_no_partners
+                            }), textAlign = TextAlign.Center)
+                            if (!secret && catalogFailed) TextButton(onClick = { scope.launch { repository.syncCatalog() } }) {
+                                Text(stringResource(R.string.game_raskobki_retry))
                             }
-                            if (message != null) Text(stringResource(message), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
             }
-            item { Text(stringResource(R.string.raskobki_my_collection), fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge) }
-        }
-        if (cards.isEmpty()) {
-            item {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (secret) Icon(Icons.Outlined.Lock, null, Modifier.padding(bottom = 8.dp))
-                        Text(stringResource(when {
-                            secret -> R.string.raskobki_no_secrets
-                            catalogFailed -> R.string.raskobki_source_unavailable
-                            catalog.snapshot == null -> R.string.raskobki_loading_release
-                            else -> R.string.raskobki_no_partners
-                        }), textAlign = TextAlign.Center)
-                        if (!secret && catalogFailed) TextButton(onClick = { scope.launch { repository.syncCatalog() } }) {
-                            Text(stringResource(R.string.game_raskobki_retry))
-                        }
-                    }
-                }
+            items(cards, key = { it.releaseId }) { card ->
+                val start = if (secret) secrets.firstOrNull { it.card.releaseId == card.releaseId }?.addedAt?.let {
+                    Instant.ofEpochMilli(it).atZone(RaskobkiZone).toLocalDate()
+                } else card.startDay
+                val state = progress[card.releaseId]
+                val today = raskobkiToday()
+                val isNew = state == null && start != null && start in today.minusDays(6)..today
+                val expanded = opened == card.releaseId
+                RaskobkiCollectionCard(
+                    card, state, isNew, expanded, secret, websiteOnly,
+                    onToggle = { opened = if (expanded) null else card.releaseId },
+                    onOpen = { onOpen(card.releaseId, secret) },
+                )
             }
         }
-        items(cards, key = { it.releaseId }) { card ->
-            val start = if (secret) secrets.firstOrNull { it.card.releaseId == card.releaseId }?.addedAt?.let {
-                Instant.ofEpochMilli(it).atZone(RaskobkiZone).toLocalDate()
-            } else card.startDay
-            val state = progress[card.releaseId]
-            val today = raskobkiToday()
-            val isNew = state == null && start != null && start in today.minusDays(6)..today
-            val expanded = opened == card.releaseId
-            RaskobkiCollectionCard(
-                card, state, isNew, expanded, secret, websiteOnly,
-                onToggle = { opened = if (expanded) null else card.releaseId },
-                onOpen = { onOpen(card.releaseId, secret) },
-            )
+        if (secret) FloatingActionButton(
+            onClick = { showImport = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 8.dp),
+        ) { Icon(Icons.Filled.Add, stringResource(R.string.raskobki_add_link)) }
+    }
+    if (secret && showImport) {
+        fun dismiss() {
+            if (importing) return
+            showImport = false
+            url = ""
+            importStatus = null
         }
+        AlertDialog(
+            onDismissRequest = ::dismiss,
+            title = { Text(stringResource(R.string.raskobki_add_link)) },
+            text = {
+                if (account == null) Text(stringResource(R.string.raskobki_secret_login))
+                else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = url, onValueChange = { url = it; importStatus = null },
+                        label = { Text(stringResource(R.string.raskobki_release_link_label)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(), enabled = !importing,
+                    )
+                    val message = when (importStatus) {
+                        RaskobkiSecretImport.Invalid -> R.string.raskobki_link_invalid
+                        RaskobkiSecretImport.Unavailable -> R.string.raskobki_link_unavailable
+                        RaskobkiSecretImport.Failed -> R.string.raskobki_source_unavailable
+                        RaskobkiSecretImport.SignIn -> R.string.raskobki_secret_login
+                        else -> null
+                    }
+                    if (message != null) Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                if (account == null) TextButton(onClick = { dismiss(); onSignIn() }) {
+                    Text(stringResource(R.string.raskobki_sign_in))
+                } else TextButton(
+                    enabled = url.isNotBlank() && !importing,
+                    onClick = {
+                        importing = true
+                        scope.launch {
+                            val result = repository.importSecret(url.trim())
+                            importing = false
+                            importStatus = result
+                            if (result is RaskobkiSecretImport.Added) {
+                                opened = result.releaseId
+                                dismiss()
+                            }
+                        }
+                    },
+                ) { Text(stringResource(if (importing) R.string.raskobki_loading_release else R.string.raskobki_add_release)) }
+            },
+            dismissButton = {
+                TextButton(enabled = !importing, onClick = ::dismiss) { Text(stringResource(R.string.editor_close)) }
+            },
+        )
     }
 }
 
@@ -251,7 +288,7 @@ private fun RaskobkiCollectionCard(
                                 color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold)
                         }
-                        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                        if (secret) Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
                     }
                     Text(card.title.ifBlank { stringResource(if (secret) R.string.raskobki_secret_title else R.string.raskobki_partner_release) },
                         fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -324,10 +361,11 @@ private fun RaskobkiCollectionCard(
 private fun ReleaseArtwork(url: String?, modifier: Modifier, secret: Boolean) {
     val context = LocalContext.current
     val safeUrl = url?.takeIf { it.startsWith(BuildConfig.RASKOBKI_ART_PREFIX) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+    Box(modifier.clip(RoundedCornerShape(12.dp)).then(
+        if (secret) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
         contentAlignment = Alignment.Center) {
         if (safeUrl == null) Icon(if (secret) Icons.Outlined.Lock else Icons.Outlined.Style, null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            tint = if (secret) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
         else AsyncImage(
             model = remember(context, safeUrl) { ImageRequest.Builder(context).data(safeUrl).decoderFactory(SvgDecoder.Factory()).build() },
             contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,

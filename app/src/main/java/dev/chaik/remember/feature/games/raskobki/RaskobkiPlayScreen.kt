@@ -234,7 +234,10 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
         modifier = modifier,
         onBack = onBack,
         actions = {
-            RaskobkiAwardDebugButton { simulated = RaskobkiAwardNotice() }
+            RaskobkiAwardDebugButton(
+                onSimulate = { simulated = RaskobkiAwardNotice() },
+                onSimulateNewReleases = repository::simulateNewReleases,
+            )
             // Время можно скрыть в «Настройки → Профиль»: идёт оно всё равно, сайт его учитывает
             if (!current.c && LocalAppSettings.current.raskobkiTimer) {
                 Text(

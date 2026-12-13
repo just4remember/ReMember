@@ -89,6 +89,8 @@ class RaskobkiRepository(context: Context) {
     internal val secrets: StateFlow<List<RaskobkiSecret>> = _secrets
     private val _catalog = MutableStateFlow(readSaved<RaskobkiCatalog>(CATALOG_KEY) ?: RaskobkiCatalog())
     internal val catalog: StateFlow<RaskobkiCatalog> = _catalog
+    private val _debugNewReleases = MutableStateFlow(RaskobkiDebugBadges())
+    internal val debugNewReleases: StateFlow<RaskobkiDebugBadges> = _debugNewReleases
     private val _catalogFailed = MutableStateFlow(false)
     internal val catalogFailed: StateFlow<Boolean> = _catalogFailed
     private val releaseLock = Mutex()
@@ -264,20 +266,22 @@ class RaskobkiRepository(context: Context) {
                 val confirmedRevision = prefs.getLong(CATALOG_CONFIG_KEY, 0).takeIf { it > 0 }
                 val data = RaskobkiApi.catalog(previous.snapshot, confirmedRevision)
                 val update = json.decodeFromString<RaskobkiCatalogUpdate>(data)
-                val catalog = update.applyTo(previous)
                 val updated = update.config?.takeIf {
                     it.progressRoute() != null && it.syncIntervalSeconds in 10..86400 && it.revision >= _config.value.revision
                 }
-                check(prefs.edit().apply {
-                    putString(CATALOG_KEY, json.encodeToString(catalog))
-                    if (updated != null) {
-                        putString(KEY_CONFIG, json.encodeToString(updated))
-                        putLong(CATALOG_CONFIG_KEY, updated.revision)
-                    }
-                }.commit())
-                if (updated != null) _config.value = updated
+                synchronized(this@RaskobkiRepository) {
+                    val catalog = update.applyTo(_catalog.value)
+                    check(prefs.edit().apply {
+                        putString(CATALOG_KEY, json.encodeToString(catalog))
+                        if (updated != null) {
+                            putString(KEY_CONFIG, json.encodeToString(updated))
+                            putLong(CATALOG_CONFIG_KEY, updated.revision)
+                        }
+                    }.commit())
+                    if (updated != null) _config.value = updated
+                    _catalog.value = catalog
+                }
                 nextConfigCheck = SystemClock.elapsedRealtime() + CONFIG_REFRESH_MS
-                _catalog.value = catalog
                 _catalogFailed.value = false
             } catch (error: CancellationException) {
                 throw error
@@ -288,6 +292,24 @@ class RaskobkiRepository(context: Context) {
                 nextCatalogCheck = SystemClock.elapsedRealtime() + _config.value.syncIntervalSeconds * 1_000L
             }
         }
+    }
+
+    @Synchronized
+    internal fun markCatalogSectionSeen(partners: Boolean) {
+        fun RaskobkiCatalog.seen() = if (partners) copy(newPartners = false) else copy(newDaily = false)
+        val current = _catalog.value
+        val updated = current.seen()
+        if (updated != current) {
+            prefs.edit { putString(CATALOG_KEY, json.encodeToString(updated)) }
+            _catalog.value = updated
+        }
+        val debug = _debugNewReleases.value
+        _debugNewReleases.value = if (partners) debug.copy(newPartners = false) else debug.copy(newDaily = false)
+    }
+
+    @Synchronized
+    internal fun simulateNewReleases() {
+        if (BuildConfig.DEBUG) _debugNewReleases.value = RaskobkiDebugBadges(newDaily = true, newPartners = true)
     }
 
     internal suspend fun refreshConfig() = withContext(Dispatchers.IO) {

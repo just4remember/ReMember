@@ -1804,4 +1804,5 @@ The Inter, Nunito and Medeo Sans fonts are distributed under the SIL Open Font L
     <string name="raskobki_available_until">Available through %1$s</string>
     <string name="raskobki_day_missing">No release found</string>
     <string name="raskobki_day_pending">Release not found yet</string>
+    <string name="raskobki_debug_simulate_new_releases">Simulate new releases</string>
 </resources>

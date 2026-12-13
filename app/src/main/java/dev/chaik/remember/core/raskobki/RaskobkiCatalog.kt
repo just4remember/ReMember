@@ -6,11 +6,15 @@ import kotlinx.serialization.Serializable
 
 internal val RaskobkiReleaseId = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
+internal data class RaskobkiDebugBadges(val newDaily: Boolean = false, val newPartners: Boolean = false)
+
 @Serializable
 internal data class RaskobkiCatalog(
     val snapshot: Long? = null,
     val days: Map<String, RaskobkiCatalogDay> = emptyMap(),
     val partners: Map<String, RaskobkiCatalogCard> = emptyMap(),
+    val newDaily: Boolean = false,
+    val newPartners: Boolean = false,
 ) {
     val skippedDays: Set<LocalDate>
         get() = days.values.filter { it.publicationStatus in setOf("missing", "skipped") }
@@ -81,8 +85,16 @@ internal data class RaskobkiCatalogUpdate(
             (it.card?.releaseId == "${it.date}-q1" || it.card == null && it.publicationStatus != "available") })
         require(partners.all { RaskobkiReleaseId.matches(it.releaseId) && it.type in setOf("regular", "special") })
         val base = if (full) RaskobkiCatalog() else previous
-        return RaskobkiCatalog(snapshot, base.days + days.associateBy { it.date },
-            (base.partners - removedReleaseIds.toSet()) + partners.associateBy { it.releaseId })
+        val detectNew = previous.snapshot != null
+        return RaskobkiCatalog(
+            snapshot = snapshot,
+            days = base.days + days.associateBy { it.date },
+            partners = (base.partners - removedReleaseIds.toSet()) + partners.associateBy { it.releaseId },
+            newDaily = previous.newDaily || detectNew && days.any { day ->
+                day.publicationStatus == "available" && previous.days[day.date]?.publicationStatus != "available"
+            },
+            newPartners = previous.newPartners || detectNew && partners.any { it.releaseId !in previous.partners },
+        )
     }
 }
 

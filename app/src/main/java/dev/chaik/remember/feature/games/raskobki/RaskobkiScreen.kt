@@ -47,6 +47,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Refresh
@@ -195,7 +196,9 @@ fun RaskobkiScreen(
     val pendingReleases by repository.pendingReleases.collectAsState()
     val catalog by repository.catalog.collectAsState()
     val catalogFailed by repository.catalogFailed.collectAsState()
-    var section by rememberSaveable { mutableStateOf(RaskobkiSection.Daily) }
+    val sectionPager = rememberPagerState { RaskobkiSection.entries.size }
+    val section = RaskobkiSection.entries[sectionPager.settledPage]
+    val debugNew by repository.debugNewReleases.collectAsState()
     var help by rememberSaveable { mutableStateOf(false) }
     var calendar by remember { mutableStateOf(false) }
     var simulated by remember { mutableStateOf<RaskobkiAwardNotice?>(null) }
@@ -243,6 +246,13 @@ fun RaskobkiScreen(
             metrics.flush()
         }
     }
+    LaunchedEffect(section) {
+        when (section) {
+            RaskobkiSection.Daily -> repository.markCatalogSectionSeen(partners = false)
+            RaskobkiSection.Partners -> repository.markCatalogSectionSeen(partners = true)
+            RaskobkiSection.Secrets -> Unit
+        }
+    }
     LaunchedEffect(resumed, section) {
         if (resumed) repository.syncCatalog()
     }
@@ -263,7 +273,15 @@ fun RaskobkiScreen(
         modifier = modifier,
         onBack = onBack,
         actions = {
-            RaskobkiAwardDebugButton { simulated = RaskobkiAwardNotice() }
+            RaskobkiAwardDebugButton(
+                onSimulate = { simulated = RaskobkiAwardNotice() },
+                onSimulateNewReleases = repository::simulateNewReleases,
+            )
+            if (section == RaskobkiSection.Daily) {
+                IconButton(onClick = { help = true }) {
+                    Icon(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.raskobki_help))
+                }
+            }
             val current = account
             if (current == null) {
                 TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.raskobki_sign_in)) }
@@ -279,55 +297,63 @@ fun RaskobkiScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            RaskobkiSections(section) { section = it }
-            when (section) {
-                RaskobkiSection.Daily -> Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        if (showStreak) StreakCard(streak.size, ready, Modifier.weight(1f).fillMaxHeight())
-                        CountdownCard(Modifier.weight(1f).fillMaxHeight())
-                    }
-                    Text(stringResource(R.string.raskobki_home_title), fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                    DaySwitcher(
-                        pager = pager,
-                        dates = dates,
-                        onBack = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
-                        onForward = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                        onCalendar = { calendar = true },
-                    )
-                    val day = dates.getOrElse(pager.settledPage) { today }
-                    val entry = catalog.days[day.toString()]
-                    if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
-                        DayCard(
-                            day = day,
-                            progress = progress,
-                            ready = ready,
-                            websiteOnly = config.mode == RaskobkiMode.WEBSITE,
-                            pendingReleases = pendingReleases,
-                            revision = entry?.card?.contentRevision ?: 0,
-                            modifier = Modifier.fillMaxWidth(),
-                            onOpen = onOpenDay,
+            RaskobkiSections(
+                section = RaskobkiSection.entries[sectionPager.currentPage],
+                newDaily = catalog.newDaily || debugNew.newDaily,
+                newPartners = catalog.newPartners || debugNew.newPartners,
+            ) { target ->
+                if (target == section && target != RaskobkiSection.Secrets) {
+                    repository.markCatalogSectionSeen(target == RaskobkiSection.Partners)
+                }
+                scope.launch { sectionPager.animateScrollToPage(target.ordinal) }
+            }
+            HorizontalPager(state = sectionPager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                when (val visible = RaskobkiSection.entries[page]) {
+                    RaskobkiSection.Daily -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            if (showStreak) StreakCard(streak.size, ready, Modifier.weight(1f).fillMaxHeight())
+                            CountdownCard(Modifier.weight(1f).fillMaxHeight())
+                        }
+                        Text(stringResource(R.string.raskobki_home_title), fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                        DaySwitcher(
+                            pager = pager,
+                            dates = dates,
+                            onBack = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                            onForward = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                            onCalendar = { calendar = true },
                         )
-                    } else {
-                        RaskobkiCard(Modifier.fillMaxWidth()) {
-                            Text(stringResource(raskobkiDayStatus(entry?.publicationStatus.orEmpty())), Modifier.padding(16.dp))
+                        val day = dates.getOrElse(pager.settledPage) { today }
+                        val entry = catalog.days[day.toString()]
+                        if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
+                            DayCard(
+                                day = day,
+                                progress = progress,
+                                ready = ready,
+                                websiteOnly = config.mode == RaskobkiMode.WEBSITE,
+                                pendingReleases = pendingReleases,
+                                revision = entry?.card?.contentRevision ?: 0,
+                                modifier = Modifier.fillMaxWidth(),
+                                onOpen = onOpenDay,
+                            )
+                        } else {
+                            RaskobkiCard(Modifier.fillMaxWidth()) {
+                                Text(stringResource(raskobkiDayStatus(entry?.publicationStatus.orEmpty())), Modifier.padding(16.dp))
+                            }
                         }
                     }
-                    TextButton(onClick = { help = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text(stringResource(R.string.raskobki_help))
-                    }
+                    RaskobkiSection.Partners, RaskobkiSection.Secrets -> RaskobkiCollection(
+                        section = visible,
+                        catalog = catalog,
+                        catalogFailed = catalogFailed,
+                        websiteOnly = config.mode == RaskobkiMode.WEBSITE,
+                        onOpen = onOpenRelease,
+                        onSignIn = onOpenProfile,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
-                RaskobkiSection.Partners, RaskobkiSection.Secrets -> RaskobkiCollection(
-                    section = section,
-                    catalog = catalog,
-                    catalogFailed = catalogFailed,
-                    websiteOnly = config.mode == RaskobkiMode.WEBSITE,
-                    onOpen = onOpenRelease,
-                    onSignIn = onOpenProfile,
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }
@@ -349,10 +375,6 @@ fun RaskobkiScreen(
                 scope.launch { dates.indexOf(it).takeIf { index -> index >= 0 }?.let { index -> pager.scrollToPage(index) } }
             },
             onDismiss = { calendar = false },
-            onSimulate = {
-                calendar = false
-                simulated = RaskobkiAwardNotice()
-            },
         )
     }
 }
@@ -488,7 +510,7 @@ private fun DayCard(
             }
             repository.observePuzzle(day).collectLatest { load ->
                 val puzzle = (load as? RaskobkiLoad.Ready)?.puzzle
-                val artPuzzle = puzzle?.takeUnless { it.partnership?.inGameOnly == false }
+                val artPuzzle = puzzle
                 val cachedArt = artPuzzle?.let { repository.cardArt(it, downloadMissing = false) }
                 placeholder.cancel()
                 val art = cachedArt?.let { decodeArt(it) }
@@ -556,7 +578,6 @@ private fun DayCardContent(
                 SkeletonBox(Modifier.fillMaxWidth(0.55f).height(22.dp))
                 SkeletonBox(Modifier.fillMaxWidth().height(14.dp))
                 SkeletonBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
-                SkeletonBox(Modifier.fillMaxWidth().height(48.dp), corner = 12.dp)
             } else {
             if (puzzle != null && cardPartner != null) {
                 RaskobkiPartnerDetails(cardPartner, puzzle.cardText, compact = true)
@@ -575,6 +596,16 @@ private fun DayCardContent(
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
+            }
+            if (art != null) {
+                Image(
+                    painter = remember(art, context) { art.asPainter(context) },
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
+                )
+            } else if (artLoading || ready && load == null) {
+                SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp)
             }
             when (load) {
                 null -> Unit
@@ -628,16 +659,6 @@ private fun DayCardContent(
                 }
             }
             if (pending) RaskobkiPendingSync()
-            if (art != null) {
-                Image(
-                    painter = remember(art, context) { art.asPainter(context) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
-                )
-            } else if (artLoading) {
-                SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp)
-            }
             if (puzzle != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PuzzleLabel(stringResource(R.string.raskobki_era), puzzle.era, Modifier.weight(1f))
@@ -688,7 +709,6 @@ private fun CalendarDialog(
     catalog: RaskobkiCatalog,
     onPick: (LocalDate) -> Unit,
     onDismiss: () -> Unit,
-    onSimulate: () -> Unit,
 ) {
     val first = YearMonth.from(dates.first())
     val months = ChronoUnit.MONTHS.between(first, YearMonth.from(today)).toInt() + 1
@@ -745,7 +765,6 @@ private fun CalendarDialog(
                     }
                 }
                 Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    RaskobkiAwardDebugButton(onSimulate)
                     TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.editor_close))
                     }

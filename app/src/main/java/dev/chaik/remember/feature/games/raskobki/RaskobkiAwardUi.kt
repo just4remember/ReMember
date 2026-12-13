@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 internal class RaskobkiAwardNotice(val award: RaskobkiAchievement? = null)
 
 @Composable
-internal fun RaskobkiAwardDebugButton(onSimulate: () -> Unit) {
+internal fun RaskobkiAwardDebugButton(onSimulate: () -> Unit, onSimulateNewReleases: () -> Unit) {
     if (!BuildConfig.DEBUG) return
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -71,6 +71,13 @@ internal fun RaskobkiAwardDebugButton(onSimulate: () -> Unit) {
                 onClick = {
                     expanded = false
                     onSimulate()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.raskobki_debug_simulate_new_releases)) },
+                onClick = {
+                    expanded = false
+                    onSimulateNewReleases()
                 },
             )
         }

@@ -1881,4 +1881,5 @@
     <string name="raskobki_available_until">Доступен до %1$s</string>
     <string name="raskobki_day_missing">Выпуск не найден</string>
     <string name="raskobki_day_pending">Выпуск пока не найден</string>
+    <string name="raskobki_debug_simulate_new_releases">Сымитировать новые выпуски</string>
 </resources>

@@ -4,6 +4,7 @@ import java.time.LocalDate
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RaskobkiCatalogTest {
@@ -23,9 +24,26 @@ class RaskobkiCatalogTest {
         assertEquals(setOf("partner-b"), current.partners.keys)
         assertEquals(1L, current.days.getValue("2026-12-10").card?.contentRevision)
         assertEquals(setOf(LocalDate.parse("2026-12-11")), current.skippedDays)
+        assertFalse(original.newDaily)
+        assertFalse(original.newPartners)
+        assertFalse(current.newDaily)
+        assertTrue(current.newPartners)
         val completed = LocalDate.parse("2026-12-10")
         val state = RaskobkiState(c = true, completedAt = completed.atStartOfDay(RaskobkiZone).toInstant().toEpochMilli())
         assertEquals(listOf(completed), raskobkiStreak(mapOf(completed to state), completed.plusDays(2), current.skippedDays))
+    }
+
+    @Test
+    fun latePublicationRaisesBadgeButAnEditionChangeDoesNot() {
+        val date = "2026-12-14"
+        val pending = RaskobkiCatalog(7, mapOf(date to RaskobkiCatalogDay(date, "pending")))
+        val release = RaskobkiCatalogCard("$date-q1", "daily", contentRevision = 1)
+        val published = RaskobkiCatalogDay(date, "available", release)
+        val update = RaskobkiCatalogUpdate(8, false, listOf(published), emptyList(), emptyList())
+        val arrived = update.applyTo(pending)
+        assertTrue(arrived.newDaily)
+        val edition = update.copy(snapshot = 9, days = listOf(published.copy(card = release.copy(contentRevision = 2))))
+        assertFalse(edition.applyTo(arrived.copy(newDaily = false)).newDaily)
     }
 
     @Test
