@@ -26,6 +26,7 @@ class AppSettingsStore(context: Context) {
 
     private fun read(): AppSettings {
         val d = AppSettings()
+        val legacyTimer = if (prefs.getBoolean("raskobki_timer", true)) RaskobkiTimerMode.ALWAYS else RaskobkiTimerMode.HIDDEN
         return AppSettings(
             nickname = prefs.getString("nickname", d.nickname).orEmpty(),
             currency = prefs.getString("currency", d.currency) ?: d.currency,
@@ -76,7 +77,7 @@ class AppSettingsStore(context: Context) {
             streakSpare = prefs.getBoolean("streak_spare", d.streakSpare),
             streakPauses = list("streak_pauses").mapNotNull(::parsePause),
             raskobkiStreak = prefs.getBoolean("raskobki_streak", d.raskobkiStreak),
-            raskobkiTimer = prefs.getBoolean("raskobki_timer", d.raskobkiTimer),
+            raskobkiTimer = enumOr(prefs.getString("raskobki_timer_mode", null), legacyTimer),
             raskobkiResults = prefs.getBoolean("raskobki_results", d.raskobkiResults),
         )
     }
@@ -129,7 +130,7 @@ class AppSettingsStore(context: Context) {
         putBoolean("streak_spare", s.streakSpare)
         putString("streak_pauses", s.streakPauses.joinToString(",") { "${it.start}_${it.end}" })
         putBoolean("raskobki_streak", s.raskobkiStreak)
-        putBoolean("raskobki_timer", s.raskobkiTimer)
+        putString("raskobki_timer_mode", s.raskobkiTimer.name)
         putBoolean("raskobki_results", s.raskobkiResults)
     }
 

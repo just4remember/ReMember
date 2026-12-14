@@ -309,12 +309,14 @@ fun RaskobkiScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+                .padding(vertical = 4.dp),
         ) {
             RaskobkiSections(
-                section = RaskobkiSection.entries[sectionPager.currentPage],
+                section = section,
+                pagePosition = { sectionPager.currentPage + sectionPager.currentPageOffsetFraction },
                 newDaily = catalog.newDaily || debugNew.newDaily,
                 newPartners = catalog.newPartners || debugNew.newPartners,
+                modifier = Modifier.padding(horizontal = 16.dp),
             ) { target ->
                 if (target == section && target != RaskobkiSection.Secrets) {
                     repository.markCatalogSectionSeen(target == RaskobkiSection.Partners)
@@ -328,7 +330,8 @@ fun RaskobkiScreen(
             ) { page ->
                 when (val visible = RaskobkiSection.entries[page]) {
                     RaskobkiSection.Daily -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -416,6 +419,7 @@ private fun RaskobkiCard(modifier: Modifier = Modifier, content: @Composable () 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(16.dp),
+        shadowElevation = 4.dp,
         modifier = modifier,
         content = content,
     )
@@ -609,12 +613,13 @@ private fun DayCardContent(
     val cardPartner = puzzle?.partnership?.takeUnless { it.inGameOnly }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    RaskobkiCard(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RaskobkiCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth()
+                .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             // Выпуск ещё грузится — заготовка карточки с бегущим бликом: видно, что не зависло
             if (ready && load == null) {
                 SkeletonBox(Modifier.fillMaxWidth(0.55f).height(22.dp))

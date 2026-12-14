@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import dev.chaik.remember.R
 import dev.chaik.remember.appContainer
 import dev.chaik.remember.core.settings.LocalAppSettings
+import dev.chaik.remember.core.settings.RaskobkiTimerMode
 
 /** Что показывать в игре: серию, таймер и цифры результата. Серия и время всё равно считаются на сайте. */
 @Composable
@@ -42,26 +43,28 @@ internal fun RaskobkiDisplaySection() {
         HorizontalDivider()
         Text(stringResource(R.string.profile_raskobki_timer), fontWeight = FontWeight.SemiBold)
         Column(Modifier.selectableGroup()) {
-            TimerOption(R.string.raskobki_profile_timer_full, settings.raskobkiTimer, enabled = true) {
-                store.update { it.copy(raskobkiTimer = true) }
-            }
-            TimerOption(R.string.raskobki_profile_timer_result, selected = false, enabled = false) {}
-            TimerOption(R.string.raskobki_profile_timer_hidden, !settings.raskobkiTimer, enabled = true) {
-                store.update { it.copy(raskobkiTimer = false) }
+            RaskobkiTimerMode.entries.forEach { mode ->
+                val label = when (mode) {
+                    RaskobkiTimerMode.ALWAYS -> R.string.raskobki_profile_timer_full
+                    RaskobkiTimerMode.RESULT_ONLY -> R.string.raskobki_profile_timer_result
+                    RaskobkiTimerMode.HIDDEN -> R.string.raskobki_profile_timer_hidden
+                }
+                TimerOption(label, selected = settings.raskobkiTimer == mode) {
+                    store.update { it.copy(raskobkiTimer = mode) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TimerOption(@StringRes label: Int, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun TimerOption(@StringRes label: Int, selected: Boolean, onSelect: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .selectable(
                 selected = selected,
                 interactionSource = null,
                 indication = null,
-                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onSelect,
             )
@@ -69,11 +72,10 @@ private fun TimerOption(@StringRes label: Int, selected: Boolean, enabled: Boole
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RadioButton(selected, onClick = null, enabled = enabled)
+        RadioButton(selected, onClick = null)
         Text(
             stringResource(label),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
         )
     }
 }

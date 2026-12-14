@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,7 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
@@ -71,6 +75,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal enum class RaskobkiSection(val label: Int) {
     Daily(R.string.raskobki_tab_daily), Partners(R.string.raskobki_tab_partners), Secrets(R.string.raskobki_tab_secrets)
@@ -85,35 +90,58 @@ internal fun raskobkiDayStatus(status: String) = when (status) {
 @Composable
 internal fun RaskobkiSections(
     section: RaskobkiSection,
+    pagePosition: () -> Float,
     newDaily: Boolean,
     newPartners: Boolean,
+    modifier: Modifier = Modifier,
     onSelect: (RaskobkiSection) -> Unit,
 ) {
-    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth()) {
-            RaskobkiSection.entries.forEach { item ->
-                val active = item == section
-                val colors = MaterialTheme.colorScheme
-                Box(
-                    Modifier.weight(1f).heightIn(min = 54.dp)
-                        .semantics { selected = active }
-                        .clickable(role = Role.Tab) { onSelect(item) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(item.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
-                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-                        color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold)
-                    if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
-                        Box(Modifier.matchParentSize().padding(top = 1.dp), contentAlignment = Alignment.TopCenter) {
-                            Text(stringResource(R.string.raskobki_new_release), color = colors.onSurface,
-                                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surfaceContainerLow,
+        shadowElevation = 4.dp,
+    ) {
+        BoxWithConstraints {
+            val tabWidth = maxWidth / RaskobkiSection.entries.size
+            val indicatorWidth = 32.dp
+            Row(Modifier.fillMaxWidth()) {
+                RaskobkiSection.entries.forEach { item ->
+                    val active = item == section
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 54.dp)
+                            .semantics { selected = active }
+                            .clickable(role = Role.Tab) { onSelect(item) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            stringResource(item.label),
+                            Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontSize = if (active) 15.sp else 13.sp,
+                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
+                            Box(Modifier.matchParentSize().padding(top = 1.dp), contentAlignment = Alignment.TopCenter) {
+                                Text(stringResource(R.string.raskobki_new_release), color = colors.onSurface,
+                                    style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
-                    if (active) Box(Modifier.align(Alignment.BottomCenter).size(width = 32.dp, height = 3.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(colors.onSurface))
                 }
             }
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .offset {
+                        val center = tabWidth.toPx() * (pagePosition() + 0.5f)
+                        IntOffset((center - indicatorWidth.toPx() / 2f).roundToInt(), 0)
+                    }
+                    .size(width = indicatorWidth, height = 3.dp)
+                    .background(colors.onSurface, RoundedCornerShape(2.dp)),
+            )
         }
     }
 }
@@ -146,11 +174,7 @@ internal fun RaskobkiCollection(
     }
     Box(modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = if (secret) 72.dp else 0.dp)) {
-            if (secret) {
-                item { Text(stringResource(R.string.raskobki_my_collection), fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge) }
-            }
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = if (secret) 72.dp else 6.dp)) {
             if (cards.isEmpty()) {
                 item {
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -186,7 +210,7 @@ internal fun RaskobkiCollection(
         }
         if (secret) FloatingActionButton(
             onClick = { showImport = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 8.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 8.dp),
         ) { Icon(Icons.Filled.Add, stringResource(R.string.raskobki_add_link)) }
     }
     if (secret && showImport) {
@@ -260,7 +284,7 @@ private fun RaskobkiCollectionCard(
     val context = LocalContext.current
     val repository = context.appContainer.raskobki
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow) {
+    Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow, shadowElevation = 4.dp) {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggle).padding(12.dp),

@@ -88,7 +88,7 @@ data class AppSettings(
     /** Ра[скобки]: огонёк серии на главной игры, в календаре и профиле. */
     val raskobkiStreak: Boolean = true,
     /** Ра[скобки]: время на экране игры и в результате. Сайт время учитывает всё равно. */
-    val raskobkiTimer: Boolean = true,
+    val raskobkiTimer: RaskobkiTimerMode = RaskobkiTimerMode.ALWAYS,
     /** Ра[скобки]: цифры результата видны сразу; выключено — размыты до нажатия. */
     val raskobkiResults: Boolean = true,
 ) {
@@ -162,6 +162,8 @@ enum class AccentColor(val argb: Long?) {
 
 /** Каким свайпом закрывается вложенная страница. */
 enum class BackSwipe { RIGHT_TO_LEFT, LEFT_TO_RIGHT, BOTH, OFF }
+
+enum class RaskobkiTimerMode { ALWAYS, RESULT_ONLY, HIDDEN }
 
 /** Вид спойлера: мерцающие частицы (как в Телеграме) или сплошная полоса (как в рассекреченных документах). */
 enum class SpoilerStyle { PARTICLES, BAR }

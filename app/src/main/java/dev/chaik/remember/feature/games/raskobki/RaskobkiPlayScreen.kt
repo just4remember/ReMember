@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import dev.chaik.remember.core.settings.LocalAppSettings
+import dev.chaik.remember.core.settings.RaskobkiTimerMode
 import android.content.Intent
 import android.os.SystemClock
 import androidx.compose.foundation.background
@@ -404,7 +405,7 @@ private fun RaskobkiField(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RaskobkiKicker(stringResource(R.string.raskobki_fragments, solvedCount, nodes.size), Modifier.weight(1f))
-                if (LocalAppSettings.current.raskobkiTimer) {
+                if (LocalAppSettings.current.raskobkiTimer == RaskobkiTimerMode.ALWAYS) {
                     Text(
                         raskobkiTime(elapsed.toLong()),
                         style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
@@ -638,23 +639,6 @@ private fun RaskobkiResult(
         puzzle.partnership?.let { RaskobkiPartnerDetails(it) }
         if (pending) RaskobkiPendingSync()
         RaskobkiResultAwards(repository, session, puzzle.puzzleId)
-        Button(enabled = !sharing, onClick = {
-            repository.recordAchievements(session, puzzle.puzzleId, setOf("share"))
-            sharing = true
-            shareError = false
-            scope.launch {
-                try {
-                    shareRaskobkiResult(context, session, puzzle, state)
-                } catch (error: kotlinx.coroutines.CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    shareError = true
-                } finally {
-                    sharing = false
-                }
-            }
-        }) { Text(stringResource(R.string.raskobki_share_result)) }
-        if (shareError) Text(stringResource(R.string.raskobki_share_error), color = colors.error)
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(16.dp),
@@ -678,7 +662,13 @@ private fun RaskobkiResult(
                 .then(if (hidden) Modifier.clickable(onClickLabel = stringResource(R.string.raskobki_results_show)) { revealed = true } else Modifier)
                 .padding(16.dp),
         ) {
-            Text(grade.roman, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = colors.onSurface, modifier = Modifier.hiddenIf(hidden))
+            Text(
+                if (hidden) "000" else grade.roman,
+                fontWeight = FontWeight.Bold,
+                fontSize = 40.sp,
+                color = colors.onSurface,
+                modifier = Modifier.spoiler(hidden),
+            )
             if (hidden) {
                 Text(stringResource(R.string.raskobki_results_neutral), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.raskobki_results_neutral_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -687,11 +677,30 @@ private fun RaskobkiResult(
                 Text(grade.note, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             ResultRow(stringResource(R.string.raskobki_score), state.score.toString(), hidden)
-            if (settings.raskobkiTimer) ResultRow(stringResource(R.string.raskobki_time), raskobkiTime(state.e), hidden)
+            if (settings.raskobkiTimer != RaskobkiTimerMode.HIDDEN) {
+                ResultRow(stringResource(R.string.raskobki_time), raskobkiTime(state.e), hidden)
+            }
             ResultRow(stringResource(R.string.raskobki_mistakes), state.w.toString(), hidden)
             ResultRow(stringResource(R.string.raskobki_peeks), state.h.size.toString(), hidden)
             ResultRow(stringResource(R.string.raskobki_reveals), state.rv.size.toString(), hidden)
         }
+        Button(enabled = !sharing, onClick = {
+            repository.recordAchievements(session, puzzle.puzzleId, setOf("share"))
+            sharing = true
+            shareError = false
+            scope.launch {
+                try {
+                    shareRaskobkiResult(context, session, puzzle, state)
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    shareError = true
+                } finally {
+                    sharing = false
+                }
+            }
+        }) { Text(stringResource(R.string.raskobki_share_result)) }
+        if (shareError) Text(stringResource(R.string.raskobki_share_error), color = colors.error)
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(16.dp),
@@ -735,13 +744,13 @@ private fun assembledClue(node: RaskobkiNode, state: RaskobkiState): String =
 private fun ResultRow(label: String, value: String, hidden: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        // Скрытое — заготовкой одной длины, а не самим значением
-        Text(if (hidden) SPOILER_PLACEHOLDER else value, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.hiddenIf(hidden))
+        Text(
+            if (hidden) SPOILER_PLACEHOLDER.take(4) else value,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.spoiler(hidden),
+        )
     }
 }
-
-/** Скрыть цифру результата спойлером — «пылью», под которой её не прочитать. */
-@Composable
-private fun Modifier.hiddenIf(hidden: Boolean): Modifier = spoiler(hidden)
 
 private fun raskobkiTime(seconds: Long): String = "%02d:%02d".format(seconds / 60, seconds % 60)
