@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -111,7 +110,7 @@ private const val MAX_ATTEMPTS = 32
 
 /** Выпуск конкретного дня: игра или, если он уже закрыт, результат. */
 @Composable
-fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, onOpenProfile: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val day = remember(route) { route.day?.let(LocalDate::parse) }
     val id = route.releaseId ?: "$day-q1"
@@ -142,7 +141,7 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
     }
 
     when (val current = load) {
-        is RaskobkiLoad.Ready -> RaskobkiGame(current.puzzle, repository, onBack, modifier)
+        is RaskobkiLoad.Ready -> RaskobkiGame(current.puzzle, repository, onBack, onOpenProfile, modifier)
         RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite, RaskobkiLoad.WebsiteMode -> ScreenScaffold(
             title = stringResource(R.string.game_raskobki),
             styledTitle = raskobkiTitle(stringResource(R.string.game_raskobki), raskobkiBracketColor()),
@@ -168,7 +167,13 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, modifier: M
 }
 
 @Composable
-private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository, onBack: () -> Unit, modifier: Modifier) {
+private fun RaskobkiGame(
+    puzzle: RaskobkiPuzzle,
+    repository: RaskobkiRepository,
+    onBack: () -> Unit,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier,
+) {
     val states by repository.progress.collectAsStateWithLifecycle()
     val releaseStates by repository.releaseProgress.collectAsStateWithLifecycle()
     val pendingReleases by repository.pendingReleases.collectAsStateWithLifecycle()
@@ -238,18 +243,7 @@ private fun RaskobkiGame(puzzle: RaskobkiPuzzle, repository: RaskobkiRepository,
                 onSimulate = { simulated = RaskobkiAwardNotice() },
                 onSimulateNewReleases = repository::simulateNewReleases,
             )
-            // Время можно скрыть в «Настройки → Профиль»: идёт оно всё равно, сайт его учитывает
-            if (!current.c && LocalAppSettings.current.raskobkiTimer) {
-                Text(
-                    raskobkiTime(elapsed.toLong()),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-            }
-            IconButton(onClick = { help = true }) {
-                Icon(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.raskobki_help))
-            }
+            RaskobkiHelpAndProfile(account, onHelp = { help = true }, onProfile = onOpenProfile)
         },
     ) { padding ->
         if (current.c) {
@@ -401,7 +395,20 @@ private fun RaskobkiField(
             puzzle.partnership?.let { RaskobkiPartnerDetails(it) }
             val nodes = remember(puzzle) { puzzle.nodes() }
             val solvedCount = nodes.count { it.id in state.s }
-            RaskobkiKicker(stringResource(R.string.raskobki_fragments, solvedCount, nodes.size))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RaskobkiKicker(stringResource(R.string.raskobki_fragments, solvedCount, nodes.size), Modifier.weight(1f))
+                if (LocalAppSettings.current.raskobkiTimer) {
+                    Text(
+                        raskobkiTime(elapsed.toLong()),
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             Column(
                 Modifier
                     .fillMaxWidth()

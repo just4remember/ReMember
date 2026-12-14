@@ -449,6 +449,7 @@ class RaskobkiRepository(context: Context) {
             } catch (error: CancellationException) {
                 throw error
             } catch (error: RaskobkiApiException) {
+                logAdapterFailure("secret link import", error)
                 when (error.code) {
                     400 -> RaskobkiSecretImport.Invalid
                     404 -> RaskobkiSecretImport.Unavailable

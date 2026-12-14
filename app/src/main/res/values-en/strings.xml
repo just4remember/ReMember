@@ -1790,7 +1790,8 @@ The Inter, Nunito and Medeo Sans fonts are distributed under the SIL Open Font L
     <string name="raskobki_release_link_label">Release link</string>
     <string name="raskobki_loading_release">Loading…</string>
     <string name="raskobki_add_release">Add</string>
-    <string name="raskobki_link_invalid">Check the link or paste the direct release link.</string>
+    <string name="raskobki_link_invalid">Couldn’t open this link. Check the address or paste the direct release link.</string>
+    <string name="raskobki_secret_link_hint">Paste a direct release link or a short usnd.to link. The server will check where it leads.</string>
     <string name="raskobki_link_unavailable">This release is unavailable.</string>
     <string name="raskobki_source_unavailable">The source is temporarily unavailable.</string>
     <string name="raskobki_my_collection">My collection</string>

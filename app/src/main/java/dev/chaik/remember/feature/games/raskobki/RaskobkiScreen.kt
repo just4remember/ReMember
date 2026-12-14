@@ -50,6 +50,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
@@ -105,6 +106,7 @@ import dev.chaik.remember.core.reminders.NotificationIds
 import dev.chaik.remember.appContainer
 import dev.chaik.remember.core.ui.LocalTabVisible
 import dev.chaik.remember.core.raskobki.RaskobkiCatalog
+import dev.chaik.remember.core.raskobki.RaskobkiAccount
 import dev.chaik.remember.core.raskobki.RaskobkiGrade
 import dev.chaik.remember.core.raskobki.RaskobkiLoad
 import dev.chaik.remember.core.raskobki.RaskobkiMode
@@ -277,17 +279,7 @@ fun RaskobkiScreen(
                 onSimulate = { simulated = RaskobkiAwardNotice() },
                 onSimulateNewReleases = repository::simulateNewReleases,
             )
-            if (section == RaskobkiSection.Daily) {
-                IconButton(onClick = { help = true }) {
-                    Icon(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.raskobki_help))
-                }
-            }
-            val current = account
-            if (current == null) {
-                TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.raskobki_sign_in)) }
-            } else {
-                IconButton(onClick = onOpenProfile) { RaskobkiAvatar(current, 32) }
-            }
+            RaskobkiHelpAndProfile(account, onHelp = { help = true }, onProfile = onOpenProfile)
         },
     ) { padding ->
         Column(
@@ -307,7 +299,11 @@ fun RaskobkiScreen(
                 }
                 scope.launch { sectionPager.animateScrollToPage(target.ordinal) }
             }
-            HorizontalPager(state = sectionPager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            HorizontalPager(
+                state = sectionPager,
+                pageSpacing = 20.dp,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { page ->
                 when (val visible = RaskobkiSection.entries[page]) {
                     RaskobkiSection.Daily -> Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -376,6 +372,17 @@ fun RaskobkiScreen(
             },
             onDismiss = { calendar = false },
         )
+    }
+}
+
+@Composable
+internal fun RaskobkiHelpAndProfile(account: RaskobkiAccount?, onHelp: () -> Unit, onProfile: () -> Unit) {
+    IconButton(onClick = onHelp) {
+        Icon(Icons.AutoMirrored.Outlined.HelpOutline, stringResource(R.string.raskobki_help))
+    }
+    IconButton(onClick = onProfile) {
+        if (account == null) Icon(Icons.Outlined.PersonOutline, stringResource(R.string.raskobki_sign_in))
+        else RaskobkiAvatar(account, 32)
     }
 }
 

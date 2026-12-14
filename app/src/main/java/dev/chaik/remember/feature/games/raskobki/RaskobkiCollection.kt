@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -19,8 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Button
@@ -98,23 +95,20 @@ internal fun RaskobkiSections(
                 val active = item == section
                 val accent = MaterialTheme.colorScheme.primary
                 Box(
-                    Modifier.weight(1f).heightIn(min = 46.dp)
+                    Modifier.weight(1f).heightIn(min = 54.dp)
                         .semantics { selected = active }
                         .clickable(role = Role.Tab) { onSelect(item) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        Modifier.padding(horizontal = 3.dp, vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
+                    Text(stringResource(item.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
+                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
+                        color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold)
+                    if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
+                        Box(Modifier.matchParentSize().padding(top = 1.dp), contentAlignment = Alignment.TopCenter) {
                             Text(stringResource(R.string.raskobki_new_release), color = accent,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
-                        Text(stringResource(item.label), textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) accent else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold)
                     }
                     if (active) Box(Modifier.align(Alignment.BottomCenter).size(width = 32.dp, height = 3.dp)
                         .clip(RoundedCornerShape(2.dp)).background(accent))
@@ -153,10 +147,6 @@ internal fun RaskobkiCollection(
     Box(modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = if (secret) 72.dp else 0.dp)) {
-            item {
-                Text(stringResource(if (secret) R.string.raskobki_secret_title else R.string.raskobki_partners_title),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
             if (secret) {
                 item { Text(stringResource(R.string.raskobki_my_collection), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge) }
@@ -212,6 +202,8 @@ internal fun RaskobkiCollection(
             text = {
                 if (account == null) Text(stringResource(R.string.raskobki_secret_login))
                 else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.raskobki_secret_link_hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         value = url, onValueChange = { url = it; importStatus = null },
                         label = { Text(stringResource(R.string.raskobki_release_link_label)) }, singleLine = true,
@@ -278,7 +270,7 @@ private fun RaskobkiCollectionCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!expanded) ReleaseArtwork(card.coverUrl, Modifier.size(82.dp), secret)
+                ReleaseArtwork(card.coverUrl, Modifier.size(82.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(card.partner.orEmpty(), color = colors.primary, modifier = Modifier.weight(1f),
@@ -288,7 +280,6 @@ private fun RaskobkiCollectionCard(
                                 color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold)
                         }
-                        if (secret) Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
                     }
                     Text(card.title.ifBlank { stringResource(if (secret) R.string.raskobki_secret_title else R.string.raskobki_partner_release) },
                         fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -325,12 +316,7 @@ private fun RaskobkiCollectionCard(
                     when (val load = preview) {
                         is RaskobkiLoad.Ready -> {
                             val puzzle = load.puzzle
-                            ReleaseArtwork(puzzle.cardImage ?: card.coverUrl, Modifier.fillMaxWidth().height(116.dp), secret)
                             if (puzzle.cardText.isNotBlank()) Text(puzzle.cardText, style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                Text(puzzle.era, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                Text(puzzle.region, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            }
                             Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(when {
                                     state?.c == true -> R.string.raskobki_show_result
@@ -358,14 +344,12 @@ private fun RaskobkiCollectionCard(
 }
 
 @Composable
-private fun ReleaseArtwork(url: String?, modifier: Modifier, secret: Boolean) {
+private fun ReleaseArtwork(url: String?, modifier: Modifier) {
     val context = LocalContext.current
     val safeUrl = url?.takeIf { it.startsWith(BuildConfig.RASKOBKI_ART_PREFIX) }
-    Box(modifier.clip(RoundedCornerShape(12.dp)).then(
-        if (secret) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier),
+    Box(modifier.clip(RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center) {
-        if (safeUrl == null) Icon(if (secret) Icons.Outlined.Lock else Icons.Outlined.Style, null,
-            tint = if (secret) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (safeUrl == null) Icon(Icons.Outlined.Style, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         else AsyncImage(
             model = remember(context, safeUrl) { ImageRequest.Builder(context).data(safeUrl).decoderFactory(SvgDecoder.Factory()).build() },
             contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,

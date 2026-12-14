@@ -199,7 +199,9 @@ fun appEntryProvider(backStack: NavBackStack<NavKey>): (NavKey) -> NavEntry<NavK
         entry<RaskobkiAchievementsRoute> { RaskobkiAchievementsScreen(onBack = back) }
         entry<RaskobkiExpeditionRoute> { RaskobkiExpeditionScreen(onBack = back) }
         entry<RaskobkiAvatarEditorRoute> { RaskobkiAvatarEditorScreen(onBack = back) }
-        entry<RaskobkiPlayRoute> { RaskobkiPlayScreen(route = it, onBack = back) }
+        entry<RaskobkiPlayRoute> {
+            RaskobkiPlayScreen(route = it, onBack = back, onOpenProfile = { backStack.add(RaskobkiProfileRoute) })
+        }
         entry<SettingsRoute> { SettingsScreen(onBack = back, onOpen = { backStack.add(it) }) }
         entry<RemindersRoute> { RemindersScreen(onBack = back) }
         entry<ProfileRoute> { ProfileScreen(onBack = back) }
