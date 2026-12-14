@@ -8,11 +8,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,27 +27,37 @@ import java.net.URI
 import java.util.Base64
 
 @Composable
-internal fun RaskobkiPartnerDetails(partner: RaskobkiPartnership, description: String = "", compact: Boolean = false) {
+internal fun RaskobkiPartnerDetails(
+    partner: RaskobkiPartnership,
+    description: String = "",
+    compact: Boolean = false,
+    centered: Boolean = false,
+) {
     val context = LocalContext.current
     val logo = remember(partner.logoUrl, context) {
         partner.logoUrl?.let(::partnerLogoData)?.let {
             ImageRequest.Builder(context).data(it).decoderFactory(SvgDecoder.Factory()).build()
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val textAlign = if (centered) TextAlign.Center else TextAlign.Start
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
         val heading = if (partner.partnerName.isNotBlank()) {
             stringResource(R.string.raskobki_partner_heading, partner.partnerName)
         } else {
             stringResource(R.string.raskobki_partner_release)
         }
-        Text(heading, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+        Text(heading, fontWeight = FontWeight.Bold, fontSize = 18.sp, textAlign = textAlign,
             maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         if (partner.eventName.isNotBlank()) {
-            Text(partner.eventName, style = MaterialTheme.typography.titleMedium,
+            Text(partner.eventName, style = MaterialTheme.typography.titleMedium, textAlign = textAlign,
                 maxLines = if (compact) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
         if (description.isNotBlank()) {
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium, textAlign = textAlign,
                 maxLines = if (compact) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
         if (logo != null && !compact) {

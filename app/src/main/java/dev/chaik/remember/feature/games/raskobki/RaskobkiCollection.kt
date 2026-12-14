@@ -1,5 +1,8 @@
 package dev.chaik.remember.feature.games.raskobki
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -75,6 +80,7 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal enum class RaskobkiSection(val label: Int) {
@@ -91,6 +97,7 @@ internal fun raskobkiDayStatus(status: String) = when (status) {
 internal fun RaskobkiSections(
     section: RaskobkiSection,
     pagePosition: () -> Float,
+    isPaging: Boolean,
     newDaily: Boolean,
     newPartners: Boolean,
     modifier: Modifier = Modifier,
@@ -109,6 +116,11 @@ internal fun RaskobkiSections(
             Row(Modifier.fillMaxWidth()) {
                 RaskobkiSection.entries.forEach { item ->
                     val active = item == section
+                    val emphasis by animateFloatAsState(
+                        targetValue = (1f - abs(pagePosition() - item.ordinal)).coerceIn(0f, 1f),
+                        animationSpec = if (isPaging) snap() else tween(160),
+                        label = "raskobkiTabEmphasis",
+                    )
                     Box(
                         Modifier.weight(1f).heightIn(min = 54.dp)
                             .semantics { selected = active }
@@ -117,11 +129,15 @@ internal fun RaskobkiSections(
                     ) {
                         Text(
                             stringResource(item.label),
-                            Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
+                            Modifier.padding(horizontal = 3.dp, vertical = 9.dp)
+                                .graphicsLayer {
+                                    scaleX = (13f + 2f * emphasis) / 15f
+                                    scaleY = scaleX
+                                },
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.labelLarge,
-                            fontSize = if (active) 15.sp else 13.sp,
-                            color = if (active) colors.onSurface else colors.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            color = lerp(colors.onSurfaceVariant, colors.onSurface, emphasis),
                             fontWeight = FontWeight.SemiBold,
                         )
                         if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {

@@ -147,9 +147,13 @@ internal fun RaskobkiAwardNotifications(
 }
 
 @Composable
-private fun AwardRow(award: RaskobkiAchievement?, subtitle: String) {
+private fun AwardRow(
+    award: RaskobkiAchievement?,
+    subtitle: String,
+    modifier: Modifier = Modifier.fillMaxWidth().padding(12.dp),
+) {
     Row(
-        Modifier.fillMaxWidth().padding(12.dp),
+        modifier,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -192,8 +196,7 @@ internal fun RaskobkiResultAwards(repository: RaskobkiRepository, session: Rasko
     selected?.let { award ->
         AlertDialog(
             onDismissRequest = { selected = null },
-            title = { Text(award.title) },
-            text = { Text(award.description) },
+            text = { AwardRow(award, award.description, modifier = Modifier.fillMaxWidth()) },
             confirmButton = { TextButton(onClick = { selected = null }) { Text(stringResource(android.R.string.ok)) } },
         )
     }

@@ -6,7 +6,7 @@ import dev.chaik.remember.core.ui.components.SPOILER_PLACEHOLDER
 import dev.chaik.remember.core.ui.components.spoiler
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import dev.chaik.remember.core.settings.LocalAppSettings
 import dev.chaik.remember.core.settings.RaskobkiTimerMode
 import android.content.Intent
@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -35,12 +37,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -73,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.text.withAnnotation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
@@ -251,7 +256,7 @@ private fun RaskobkiGame(
         },
     ) { padding ->
         if (current.c) {
-            RaskobkiResult(puzzle, current, repository, session, puzzle.puzzleId in pendingReleases, onBack, Modifier.padding(padding))
+            RaskobkiResult(puzzle, current, repository, session, puzzle.puzzleId in pendingReleases, Modifier.padding(padding))
         } else {
             Box(Modifier.fillMaxSize()) {
                 RaskobkiField(puzzle, current, elapsed, repository, session, achievementRun, padding) {
@@ -619,7 +624,6 @@ private fun RaskobkiResult(
     repository: RaskobkiRepository,
     session: RaskobkiRepository.Session,
     pending: Boolean,
-    onBack: () -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -632,16 +636,17 @@ private fun RaskobkiResult(
     var revealed by rememberSaveable(puzzle.puzzleId) { mutableStateOf(false) }
     val hidden = !settings.raskobkiResults && !revealed
     val shape = RoundedCornerShape(20.dp)
+    val card = Modifier.fillMaxWidth().shadow(4.dp, shape).background(colors.surfaceContainerLow, shape)
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
     ) {
-        puzzle.partnership?.let { RaskobkiPartnerDetails(it) }
+        puzzle.partnership?.let { RaskobkiPartnerDetails(it, centered = true) }
         if (pending) RaskobkiPendingSync()
         RaskobkiResultAwards(repository, session, puzzle.puzzleId)
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(16.dp),
+            modifier = card.padding(16.dp),
         ) {
             RaskobkiKicker(stringResource(R.string.raskobki_fact))
             Text(puzzle.fact, fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium)
@@ -651,14 +656,10 @@ private fun RaskobkiResult(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
                 }) { Text(stringResource(R.string.raskobki_source) + " ↗") }
             }
-            Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.raskobki_to_day)) }
         }
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .background(colors.surfaceContainerLow)
+            modifier = card
                 .then(if (hidden) Modifier.clickable(onClickLabel = stringResource(R.string.raskobki_results_show)) { revealed = true } else Modifier)
                 .padding(16.dp),
         ) {
@@ -667,6 +668,8 @@ private fun RaskobkiResult(
                 fontWeight = FontWeight.Bold,
                 fontSize = 40.sp,
                 color = colors.onSurface,
+                style = if (hidden) LocalTextStyle.current.copy(textGeometricTransform = TextGeometricTransform(scaleX = 0.8f))
+                    else LocalTextStyle.current,
                 modifier = Modifier.spoiler(hidden),
             )
             if (hidden) {
@@ -684,7 +687,7 @@ private fun RaskobkiResult(
             ResultRow(stringResource(R.string.raskobki_peeks), state.h.size.toString(), hidden)
             ResultRow(stringResource(R.string.raskobki_reveals), state.rv.size.toString(), hidden)
         }
-        Button(enabled = !sharing, onClick = {
+        Button(enabled = !sharing, modifier = Modifier.fillMaxWidth(), onClick = {
             repository.recordAchievements(session, puzzle.puzzleId, setOf("share"))
             sharing = true
             shareError = false
@@ -699,11 +702,15 @@ private fun RaskobkiResult(
                     sharing = false
                 }
             }
-        }) { Text(stringResource(R.string.raskobki_share_result)) }
+        }) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.raskobki_share_result))
+        }
         if (shareError) Text(stringResource(R.string.raskobki_share_error), color = colors.error)
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().background(colors.surfaceContainerLow, shape).padding(16.dp),
+            modifier = card.padding(16.dp),
         ) {
             RaskobkiKicker(stringResource(R.string.raskobki_fragments_title))
             puzzle.nodes().forEachIndexed { index, node ->

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -77,6 +78,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -147,6 +149,7 @@ data object RaskobkiRoute : NavKey
 
 private val CellShape = RoundedCornerShape(10.dp)
 private val CellSpacing = 4.dp
+private val CalendarGridInset = 3.dp
 private const val WEEKS_IN_GRID = 6
 
 /** Сайт игры: выпуски, которых нет в приложении, имя и аватар. */
@@ -314,6 +317,7 @@ fun RaskobkiScreen(
             RaskobkiSections(
                 section = section,
                 pagePosition = { sectionPager.currentPage + sectionPager.currentPageOffsetFraction },
+                isPaging = sectionPager.isScrollInProgress,
                 newDaily = catalog.newDaily || debugNew.newDaily,
                 newPartners = catalog.newPartners || debugNew.newPartners,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -351,18 +355,18 @@ fun RaskobkiScreen(
                         )
                         val day = dates.getOrElse(pager.settledPage) { today }
                         val entry = catalog.days[day.toString()]
-                        if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
-                            DayCard(
-                                day = day,
-                                progress = progress,
-                                ready = ready,
-                                websiteOnly = config.mode == RaskobkiMode.WEBSITE,
-                                pendingReleases = pendingReleases,
-                                modifier = Modifier.fillMaxWidth(),
-                                onOpen = onOpenDay,
-                            )
-                        } else {
-                            RaskobkiCard(Modifier.fillMaxWidth()) {
+                        RaskobkiCard(Modifier.fillMaxWidth()) {
+                            if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
+                                DayCard(
+                                    day = day,
+                                    progress = progress,
+                                    ready = ready,
+                                    websiteOnly = config.mode == RaskobkiMode.WEBSITE,
+                                    pendingReleases = pendingReleases,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onOpen = onOpenDay,
+                                )
+                            } else {
                                 Text(stringResource(raskobkiDayStatus(entry?.publicationStatus.orEmpty())), Modifier.padding(16.dp))
                             }
                         }
@@ -613,22 +617,23 @@ private fun DayCardContent(
     val cardPartner = puzzle?.partnership?.takeUnless { it.inGameOnly }
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    RaskobkiCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.fillMaxWidth()
-                .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            // Выпуск ещё грузится — заготовка карточки с бегущим бликом: видно, что не зависло
-            if (ready && load == null) {
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Выпуск ещё грузится — заготовка карточки с бегущим бликом: видно, что не зависло
+        when {
+            ready && load == null -> {
                 SkeletonBox(Modifier.fillMaxWidth(0.55f).height(22.dp))
                 SkeletonBox(Modifier.fillMaxWidth().height(14.dp))
                 SkeletonBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
-            } else {
-            if (puzzle != null && cardPartner != null) {
+            }
+            puzzle != null && cardPartner != null -> {
                 RaskobkiPartnerDetails(cardPartner, puzzle.cardText, compact = true)
-            } else {
+            }
+            else -> {
                 Text(
                     when {
                         !ready -> "—"
@@ -643,74 +648,73 @@ private fun DayCardContent(
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            }
-            if (art != null) {
-                Image(
-                    painter = remember(art, context) { art.asPainter(context) },
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
-                )
-            } else if (artLoading || ready && load == null) {
-                SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp)
-            }
-            when (load) {
-                null -> Unit
-                is RaskobkiLoad.Ready -> Button(
-                    onClick = onOpen,
-                    enabled = ready && active,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val label = when {
-                        state?.c == true -> R.string.raskobki_show_result
-                        state?.s.isNullOrEmpty() -> R.string.raskobki_start
-                        else -> R.string.raskobki_continue
-                    }
-                    Text(stringResource(label))
-                    Spacer(Modifier.size(8.dp))
-                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
+        }
+        if (art != null) {
+            Image(
+                painter = remember(art, context) { art.asPainter(context) },
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(ART_HEIGHT),
+            )
+        } else if (artLoading || ready && load == null) {
+            SkeletonBox(Modifier.fillMaxWidth().height(ART_HEIGHT), corner = 12.dp)
+        }
+        when (load) {
+            null -> Unit
+            is RaskobkiLoad.Ready -> Button(
+                onClick = onOpen,
+                enabled = ready && active,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val label = when {
+                    state?.c == true -> R.string.raskobki_show_result
+                    state?.s.isNullOrEmpty() -> R.string.raskobki_start
+                    else -> R.string.raskobki_continue
                 }
-                RaskobkiLoad.WebsiteMode -> Button(
+                Text(stringResource(label))
+                Spacer(Modifier.size(8.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
+            }
+            RaskobkiLoad.WebsiteMode -> Button(
+                onClick = { openRaskobkiDay(context, day) },
+                enabled = active,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.raskobki_open_website))
+                Spacer(Modifier.size(6.dp))
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+            }
+            RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite -> Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Button(
+                    onClick = onRetry,
+                    enabled = active,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.game_raskobki_retry), textAlign = TextAlign.Center)
+                }
+                OutlinedButton(
                     onClick = { openRaskobkiDay(context, day) },
                     enabled = active,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                 ) {
-                    Text(stringResource(R.string.raskobki_open_website))
+                    Text(stringResource(R.string.raskobki_open_website), textAlign = TextAlign.Center)
                     Spacer(Modifier.size(6.dp))
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
                 }
-                RaskobkiLoad.Failed, RaskobkiLoad.OnlyOnSite -> Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Button(
-                        onClick = onRetry,
-                        enabled = active,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    ) {
-                        Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.game_raskobki_retry), textAlign = TextAlign.Center)
-                    }
-                    OutlinedButton(
-                        onClick = { openRaskobkiDay(context, day) },
-                        enabled = active,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.raskobki_open_website), textAlign = TextAlign.Center)
-                        Spacer(Modifier.size(6.dp))
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                    }
-                }
             }
-            if (pending) RaskobkiPendingSync()
-            if (puzzle != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PuzzleLabel(stringResource(R.string.raskobki_era), puzzle.era, Modifier.weight(1f))
-                    PuzzleLabel(stringResource(R.string.raskobki_region), puzzle.region, Modifier.weight(1f))
-                }
+        }
+        if (pending) RaskobkiPendingSync()
+        if (puzzle != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                PuzzleLabel(stringResource(R.string.raskobki_era), puzzle.era, Modifier.weight(1f))
+                PuzzleLabel(stringResource(R.string.raskobki_region), puzzle.region, Modifier.weight(1f))
             }
         }
     }
@@ -794,7 +798,10 @@ private fun CalendarDialog(
                         Icon(Icons.Outlined.Close, stringResource(R.string.editor_close))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(CellSpacing), modifier = Modifier.padding(vertical = 6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(CellSpacing),
+                    modifier = Modifier.padding(horizontal = CalendarGridInset, vertical = 6.dp),
+                ) {
                     DayOfWeek.entries.forEach { day ->
                         Text(
                             day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).replaceFirstChar { it.titlecase() },
@@ -806,7 +813,7 @@ private fun CalendarDialog(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val cell = (maxWidth - CellSpacing * 6) / 7
+                    val cell = (maxWidth - CalendarGridInset * 2 - CellSpacing * 6) / 7
                     // Высота постоянная — 6 недель, окно не прыгает при смене месяца
                     HorizontalPager(
                         state = pager,
@@ -836,7 +843,10 @@ private fun MonthCells(
 ) {
     val offset = month.atDay(1).dayOfWeek.value - 1
     val days = List(offset) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
-    Column(verticalArrangement = Arrangement.spacedBy(CellSpacing)) {
+    Column(
+        Modifier.padding(horizontal = CalendarGridInset),
+        verticalArrangement = Arrangement.spacedBy(CellSpacing),
+    ) {
         days.chunked(7).forEach { week ->
             Row(horizontalArrangement = Arrangement.spacedBy(CellSpacing)) {
                 week.forEach { day ->
@@ -866,40 +876,49 @@ private fun CalendarCell(
     val colors = MaterialTheme.colorScheme
     val done = state?.c == true
     val marker = when {
-        inStreak -> null
         done -> RaskobkiGrade.of(state.score).roman
         !state?.s.isNullOrEmpty() && total != null -> "${state.s.size}/$total"
         else -> null
     }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .clip(CellShape)
-            .background(
-                when {
-                    done -> colors.surfaceContainerHigh
-                    open && (publication == null || publication == "available") -> colors.surfaceContainerHighest
-                    else -> Color.Transparent
-                },
-            )
-            .then(if (day == today) Modifier.border(1.5.dp, colors.onSurface, CellShape) else Modifier)
-            .then(if (open) Modifier.clickable { onPick(day) } else Modifier),
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                day.dayOfMonth.toString(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (day == today) FontWeight.Bold else FontWeight.Medium,
-                color = when {
-                    !open || publication != null && publication != "available" -> colors.outline
-                    else -> colors.onSurface
-                },
-            )
-            if (inStreak) {
-                Icon(Icons.Filled.LocalFireDepartment, null, tint = streakColor(streakDays) ?: colors.onSurface, modifier = Modifier.size(16.dp))
-            } else if (marker != null) {
-                Text(marker, fontSize = 9.sp, lineHeight = 10.sp, color = colors.onSurface)
+    Box(modifier) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.matchParentSize()
+                .clip(CellShape)
+                .background(
+                    when {
+                        done -> colors.surfaceContainerHigh
+                        open && (publication == null || publication == "available") -> colors.surfaceContainerHighest
+                        else -> Color.Transparent
+                    },
+                )
+                .then(if (day == today) Modifier.border(1.5.dp, colors.onSurface, CellShape) else Modifier)
+                .then(if (open) Modifier.clickable { onPick(day) } else Modifier),
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    day.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (day == today) FontWeight.Bold else FontWeight.Medium,
+                    color = when {
+                        !open || publication != null && publication != "available" -> colors.outline
+                        else -> colors.onSurface
+                    },
+                )
+                if (marker != null) {
+                    Text(marker, fontSize = 9.sp, lineHeight = 10.sp, color = colors.onSurface)
+                }
             }
+        }
+        if (inStreak) {
+            Icon(
+                Icons.Filled.LocalFireDepartment,
+                contentDescription = null,
+                tint = streakColor(streakDays) ?: colors.onSurface,
+                modifier = Modifier.align(AbsoluteAlignment.TopRight)
+                    .absoluteOffset(x = CalendarGridInset, y = -CalendarGridInset)
+                    .size(14.dp),
+            )
         }
     }
 }
