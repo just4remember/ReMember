@@ -360,7 +360,8 @@ private fun Tutorial(
 private fun TabContent(backStack: NavBackStack<NavKey>) {
     val leftToRight = LocalAppSettings.current.backSwipe == BackSwipe.LEFT_TO_RIGHT
     // На карте горизонтальный жест двигает карту — «назад» там только стрелкой или кнопкой
-    SwipeBackHost(enabled = backStack.size > 1 && backStack.lastOrNull() !is MapRoute) {
+    val currentRoute = backStack.lastOrNull()
+    SwipeBackHost(enabled = backStack.size > 1 && currentRoute !is MapRoute && currentRoute != RaskobkiRoute) {
         NavDisplay(
             backStack = backStack,
             onBack = { backStack.removeLastOrNull() },

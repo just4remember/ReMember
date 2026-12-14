@@ -1868,7 +1868,7 @@
     <string name="raskobki_loading_release">Загружаем…</string>
     <string name="raskobki_add_release">Добавить</string>
     <string name="raskobki_link_invalid">Не удалось открыть ссылку. Проверьте адрес или вставьте прямую ссылку на выпуск.</string>
-    <string name="raskobki_secret_link_hint">Вставьте прямую ссылку на выпуск или короткую ссылку usnd.to. Сервер проверит, куда она ведёт.</string>
+    <string name="raskobki_secret_link_hint">Вставьте прямую ссылку на выпуск или короткую ссылку. Сервер проверит, куда она ведёт.</string>
     <string name="raskobki_link_unavailable">Выпуск по ссылке недоступен.</string>
     <string name="raskobki_source_unavailable">Источник временно недоступен.</string>
     <string name="raskobki_my_collection">Моя коллекция</string>

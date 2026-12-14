@@ -118,6 +118,7 @@ import dev.chaik.remember.core.raskobki.raskobkiToday
 import dev.chaik.remember.core.settings.LocalAppSettings
 import dev.chaik.remember.core.ui.components.ScreenScaffold
 import dev.chaik.remember.core.ui.components.StreakFlame
+import dev.chaik.remember.core.ui.components.rememberSwipeBackModifier
 import dev.chaik.remember.core.ui.components.streakColor
 import java.time.DayOfWeek
 import java.time.Duration
@@ -200,6 +201,10 @@ fun RaskobkiScreen(
     val catalogFailed by repository.catalogFailed.collectAsState()
     val sectionPager = rememberPagerState { RaskobkiSection.entries.size }
     val section = RaskobkiSection.entries[sectionPager.settledPage]
+    val swipeBack = rememberSwipeBackModifier(enabled = LocalTabVisible.current) { movingRight ->
+        !sectionPager.isScrollInProgress &&
+            section == if (movingRight) RaskobkiSection.Daily else RaskobkiSection.Secrets
+    }
     val debugNew by repository.debugNewReleases.collectAsState()
     var help by rememberSaveable { mutableStateOf(false) }
     var calendar by remember { mutableStateOf(false) }
@@ -272,7 +277,7 @@ fun RaskobkiScreen(
     ScreenScaffold(
         title = stringResource(R.string.game_raskobki),
         styledTitle = raskobkiTitle(stringResource(R.string.game_raskobki), raskobkiBracketColor()),
-        modifier = modifier,
+        modifier = modifier.then(swipeBack),
         onBack = onBack,
         actions = {
             RaskobkiAwardDebugButton(
