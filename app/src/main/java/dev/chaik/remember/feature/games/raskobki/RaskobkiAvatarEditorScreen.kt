@@ -227,7 +227,7 @@ internal fun RaskobkiAvatarEditorScreen(onBack: () -> Unit) {
                             nicknameDialog = true
                         }
                         if (saving || (frame == null && error == null && session.uid != null)) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 },

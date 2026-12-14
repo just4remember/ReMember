@@ -22,6 +22,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Refresh
@@ -61,7 +63,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,6 +73,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -80,6 +82,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -161,14 +167,14 @@ internal fun openRaskobkiLink(context: Context, url: String) = openExternalLink(
 @Composable
 internal fun raskobkiBracketColor(): Color {
     val custom by LocalContext.current.appContainer.raskobki.bracketColor.collectAsState()
-    return custom?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+    return custom?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
 }
 
 /** Цвет верных ответов: свой из профиля или цвет темы. */
 @Composable
 internal fun raskobkiAnswerColor(): Color {
     val custom by LocalContext.current.appContainer.raskobki.answerColor.collectAsState()
-    return custom?.let { Color(it) } ?: MaterialTheme.colorScheme.tertiary
+    return custom?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface
 }
 
 /** Название игры с толстыми скобками, как в тексте загадки. */
@@ -201,9 +207,20 @@ fun RaskobkiScreen(
     val catalogFailed by repository.catalogFailed.collectAsState()
     val sectionPager = rememberPagerState { RaskobkiSection.entries.size }
     val section = RaskobkiSection.entries[sectionPager.settledPage]
-    val swipeBack = rememberSwipeBackModifier(enabled = LocalTabVisible.current) { movingRight ->
+    var screenCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var dateCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val swipeBack = rememberSwipeBackModifier(
+        enabled = LocalTabVisible.current,
+        canStart = { position ->
+            val screen = screenCoordinates
+            val date = dateCoordinates
+            section != RaskobkiSection.Daily || screen?.isAttached != true || date?.isAttached != true ||
+                !date.boundsInRoot().contains(screen.localToRoot(position))
+        },
+        minimumFlingProgress = 0.1f,
+    ) { movingRight ->
         !sectionPager.isScrollInProgress &&
-            section == if (movingRight) RaskobkiSection.Daily else RaskobkiSection.Secrets
+            (section == RaskobkiSection.Daily || section == RaskobkiSection.Secrets && !movingRight)
     }
     val debugNew by repository.debugNewReleases.collectAsState()
     var help by rememberSaveable { mutableStateOf(false) }
@@ -260,7 +277,7 @@ fun RaskobkiScreen(
             RaskobkiSection.Secrets -> Unit
         }
     }
-    LaunchedEffect(resumed, section) {
+    LaunchedEffect(resumed) {
         if (resumed) repository.syncCatalog()
     }
     LaunchedEffect(resumed, today) {
@@ -277,7 +294,7 @@ fun RaskobkiScreen(
     ScreenScaffold(
         title = stringResource(R.string.game_raskobki),
         styledTitle = raskobkiTitle(stringResource(R.string.game_raskobki), raskobkiBracketColor()),
-        modifier = modifier.then(swipeBack),
+        modifier = modifier.onGloballyPositioned { screenCoordinates = it }.then(swipeBack),
         onBack = onBack,
         actions = {
             RaskobkiAwardDebugButton(
@@ -302,7 +319,7 @@ fun RaskobkiScreen(
                 if (target == section && target != RaskobkiSection.Secrets) {
                     repository.markCatalogSectionSeen(target == RaskobkiSection.Partners)
                 }
-                scope.launch { sectionPager.animateScrollToPage(target.ordinal) }
+                scope.launch { sectionPager.scrollToPage(target.ordinal) }
             }
             HorizontalPager(
                 state = sectionPager,
@@ -322,9 +339,12 @@ fun RaskobkiScreen(
                         DaySwitcher(
                             pager = pager,
                             dates = dates,
-                            onBack = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
-                            onForward = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                            onMove = { offset ->
+                                val target = pager.currentPage + offset
+                                if (target in dates.indices) scope.launch { pager.animateScrollToPage(target) }
+                            },
                             onCalendar = { calendar = true },
+                            modifier = Modifier.onGloballyPositioned { dateCoordinates = it },
                         )
                         val day = dates.getOrElse(pager.settledPage) { today }
                         val entry = catalog.days[day.toString()]
@@ -335,7 +355,6 @@ fun RaskobkiScreen(
                                 ready = ready,
                                 websiteOnly = config.mode == RaskobkiMode.WEBSITE,
                                 pendingReleases = pendingReleases,
-                                revision = entry?.card?.contentRevision ?: 0,
                                 modifier = Modifier.fillMaxWidth(),
                                 onOpen = onOpenDay,
                             )
@@ -366,6 +385,7 @@ fun RaskobkiScreen(
     if (calendar) {
         CalendarDialog(
             today = today,
+            selectedDay = dates.getOrElse(pager.settledPage) { today },
             progress = progress,
             streak = streak,
             dates = dates,
@@ -405,7 +425,7 @@ private fun RaskobkiCard(modifier: Modifier = Modifier, content: @Composable () 
 internal fun RaskobkiKicker(text: String, modifier: Modifier = Modifier) {
     Text(
         text.uppercase(),
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurface,
         fontWeight = FontWeight.Bold,
         fontSize = 10.sp,
         letterSpacing = 1.sp,
@@ -452,13 +472,29 @@ private fun CountdownCard(modifier: Modifier = Modifier) {
 
 /** Стрелки стоят на месте, свайпом листается сама дата; нажатие на дату открывает календарь. */
 @Composable
-private fun DaySwitcher(pager: PagerState, dates: List<LocalDate>, onBack: () -> Unit, onForward: () -> Unit, onCalendar: () -> Unit) {
-    RaskobkiCard(Modifier.fillMaxWidth()) {
+private fun DaySwitcher(
+    pager: PagerState,
+    dates: List<LocalDate>,
+    onMove: (Int) -> Unit,
+    onCalendar: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val move by rememberUpdatedState(onMove)
+    RaskobkiCard(modifier.fillMaxWidth().pointerInput(Unit) {
+        var distance = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { distance = 0f },
+            onHorizontalDrag = { _, amount -> distance += amount },
+            onDragEnd = {
+                if (distance != 0f) move(if (distance < 0f) 1 else -1)
+            },
+        )
+    }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, enabled = pager.currentPage > 0) {
+            IconButton(onClick = { onMove(-1) }, enabled = pager.currentPage > 0) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.raskobki_previous_day))
             }
-            HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f), userScrollEnabled = false) { page ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -476,7 +512,7 @@ private fun DaySwitcher(pager: PagerState, dates: List<LocalDate>, onBack: () ->
                     )
                 }
             }
-            IconButton(onClick = onForward, enabled = pager.currentPage < pager.pageCount - 1) {
+            IconButton(onClick = { onMove(1) }, enabled = pager.currentPage < pager.pageCount - 1) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.raskobki_next_day))
             }
         }
@@ -491,7 +527,6 @@ private fun DayCard(
     ready: Boolean,
     websiteOnly: Boolean,
     pendingReleases: Set<String>,
-    revision: Long,
     modifier: Modifier,
     onOpen: (LocalDate) -> Unit,
 ) {
@@ -501,8 +536,7 @@ private fun DayCard(
     val height = with(LocalDensity.current) { ART_HEIGHT.roundToPx() }
     var attempt by remember(day) { mutableIntStateOf(0) }
     var displayed by remember(repository) { mutableStateOf(DayCardFrame(day)) }
-    val updated = remember(day, revision) { repository.releaseUpdated("$day-q1", day, revision) }
-    LaunchedEffect(repository, day, attempt, websiteOnly, width, height, revision) {
+    LaunchedEffect(repository, day, attempt, websiteOnly, width, height) {
         if (websiteOnly) {
             displayed = DayCardFrame(day, RaskobkiLoad.WebsiteMode)
             return@LaunchedEffect
@@ -547,7 +581,6 @@ private fun DayCard(
             ready = ready,
             active = frame == target && frame.day == day,
             pending = "${frame.day}-q1" in pendingReleases,
-            updated = updated && frame.day == day,
             onOpen = { onOpen(frame.day) },
             onRetry = { attempt++ },
         )
@@ -568,7 +601,6 @@ private fun DayCardContent(
     ready: Boolean,
     active: Boolean,
     pending: Boolean,
-    updated: Boolean,
     onOpen: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -583,8 +615,6 @@ private fun DayCardContent(
             .then(if (ready && active && puzzle != null) Modifier.clickable(onClick = onOpen) else Modifier),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (updated) Text(stringResource(R.string.raskobki_release_updated), color = colors.primary,
-                style = MaterialTheme.typography.labelLarge)
             // Выпуск ещё грузится — заготовка карточки с бегущим бликом: видно, что не зависло
             if (ready && load == null) {
                 SkeletonBox(Modifier.fillMaxWidth(0.55f).height(22.dp))
@@ -696,7 +726,7 @@ private fun PuzzleLabel(label: String, value: String, modifier: Modifier = Modif
     // Подпись и значение одной строкой: «ЭПОХА: Девяностые»; не влезает — шрифт сам меньше
     Text(
         buildAnnotatedString {
-            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)) {
+            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)) {
                 append(label.uppercase())
                 append(":")
             }
@@ -715,6 +745,7 @@ private fun PuzzleLabel(label: String, value: String, modifier: Modifier = Modif
 @Composable
 private fun CalendarDialog(
     today: LocalDate,
+    selectedDay: LocalDate,
     progress: Map<LocalDate, RaskobkiState>,
     streak: List<LocalDate>,
     dates: List<LocalDate>,
@@ -724,7 +755,8 @@ private fun CalendarDialog(
 ) {
     val first = YearMonth.from(dates.first())
     val months = ChronoUnit.MONTHS.between(first, YearMonth.from(today)).toInt() + 1
-    val pager = rememberPagerState(initialPage = months - 1) { months }
+    val selectedMonth = ChronoUnit.MONTHS.between(first, YearMonth.from(selectedDay)).toInt()
+    val pager = rememberPagerState(initialPage = selectedMonth.coerceIn(0, months - 1)) { months }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val selectable = remember(dates) { dates.toSet() }
@@ -753,6 +785,9 @@ private fun CalendarDialog(
                         onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                         enabled = pager.currentPage < months - 1,
                     ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.raskobki_next_month)) }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, stringResource(R.string.editor_close))
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(CellSpacing), modifier = Modifier.padding(vertical = 6.dp)) {
                     DayOfWeek.entries.forEach { day ->
@@ -770,15 +805,11 @@ private fun CalendarDialog(
                     // Высота постоянная — 6 недель, окно не прыгает при смене месяца
                     HorizontalPager(
                         state = pager,
+                        pageSpacing = 16.dp,
                         modifier = Modifier.height(cell * WEEKS_IN_GRID + CellSpacing * (WEEKS_IN_GRID - 1)),
                         key = { it },
                     ) { page ->
                         MonthCells(first.plusMonths(page.toLong()), cell, today, progress, totals, streak, selectable, catalog, onPick)
-                    }
-                }
-                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.editor_close))
                     }
                 }
             }
@@ -831,7 +862,7 @@ private fun CalendarCell(
     val done = state?.c == true
     val marker = when {
         inStreak -> null
-        done -> RaskobkiGrade.of(state!!.score).roman
+        done -> RaskobkiGrade.of(state.score).roman
         !state?.s.isNullOrEmpty() && total != null -> "${state.s.size}/$total"
         else -> null
     }
@@ -841,12 +872,12 @@ private fun CalendarCell(
             .clip(CellShape)
             .background(
                 when {
-                    done -> colors.primary.copy(alpha = 0.25f)
+                    done -> colors.surfaceContainerHigh
                     open && (publication == null || publication == "available") -> colors.surfaceContainerHighest
                     else -> Color.Transparent
                 },
             )
-            .then(if (day == today) Modifier.border(1.5.dp, colors.primary, CellShape) else Modifier)
+            .then(if (day == today) Modifier.border(1.5.dp, colors.onSurface, CellShape) else Modifier)
             .then(if (open) Modifier.clickable { onPick(day) } else Modifier),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -860,9 +891,9 @@ private fun CalendarCell(
                 },
             )
             if (inStreak) {
-                Icon(Icons.Filled.LocalFireDepartment, null, tint = streakColor(streakDays) ?: colors.primary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.LocalFireDepartment, null, tint = streakColor(streakDays) ?: colors.onSurface, modifier = Modifier.size(16.dp))
             } else if (marker != null) {
-                Text(marker, fontSize = 9.sp, lineHeight = 10.sp, color = colors.primary)
+                Text(marker, fontSize = 9.sp, lineHeight = 10.sp, color = colors.onSurface)
             }
         }
     }

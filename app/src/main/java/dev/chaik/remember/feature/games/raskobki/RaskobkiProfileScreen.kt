@@ -278,7 +278,7 @@ private fun SignIn(repository: RaskobkiRepository) {
             ) { Text(stringResource(R.string.raskobki_change_email)) }
         }
     }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface)
     error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
 }
 
@@ -322,9 +322,9 @@ private fun Step(number: Int, @StringRes text: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
         ) {
-            Text(number.toString(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(number.toString(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         }
         Text(stringResource(text), modifier = Modifier.weight(1f))
     }
@@ -514,7 +514,7 @@ internal fun RaskobkiAvatar(
     val png = rememberRaskobkiAvatar(account.avatar, squareBackground)
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.background(MaterialTheme.colorScheme.primaryContainer, shape),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, shape),
     ) {
         if (png != null) RaskobkiAvatarImage(
             png,
@@ -523,7 +523,7 @@ internal fun RaskobkiAvatar(
             contentScale = ContentScale.Crop,
         ) else Text(
             (account.name ?: account.email).take(1).uppercase(),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
             fontSize = (size * 0.45f).sp,
         )

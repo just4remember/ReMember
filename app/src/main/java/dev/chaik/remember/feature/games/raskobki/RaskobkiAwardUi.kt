@@ -119,10 +119,10 @@ internal fun RaskobkiAwardNotifications(
                     content = {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             shadowElevation = 6.dp,
                         ) {}
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer) {
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                             AwardRow(next.award, stringResource(R.string.raskobki_achievement_popup))
                         }
                     },

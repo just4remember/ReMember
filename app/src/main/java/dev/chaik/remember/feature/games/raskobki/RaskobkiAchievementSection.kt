@@ -91,7 +91,8 @@ internal fun RaskobkiRecentAchievements(repository: RaskobkiRepository, uid: Str
     ProfileCard {
         if (recent.isEmpty()) {
             when {
-                collection == null || collection.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                collection == null || collection.loading ->
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface)
                 collection.failed -> Text(stringResource(R.string.raskobki_achievements_error))
                 else -> Text(stringResource(R.string.raskobki_achievements_empty))
             }
@@ -105,7 +106,7 @@ internal fun RaskobkiRecentAchievements(repository: RaskobkiRepository, uid: Str
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
                             AsyncImage(
                                 model = achievement.imageUrl(achievement.thumbnail ?: achievement.image),
@@ -167,7 +168,9 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
             item(key = "summary") {
                 ProfileCard {
                     if (progress != null) AchievementProgress(earned, entries.size, unseen)
-                    if (collection == null || collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (collection == null || collection.loading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.onSurface)
+                    }
                     if (collection?.failed == true) {
                         Text(stringResource(R.string.raskobki_achievements_error), color = colors.error)
                         TextButton(onClick = { scope.launch { achievements.refresh(session, force = true) } }) {
@@ -189,8 +192,8 @@ internal fun RaskobkiAchievementsScreen(onBack: () -> Unit) {
                             shape = RoundedCornerShape(13.dp),
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = colors.surfaceContainerLowest,
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary,
+                                selectedContainerColor = colors.surfaceContainerHighest,
+                                selectedLabelColor = colors.onSurface,
                             ),
                         )
                     }
@@ -274,12 +277,12 @@ private fun AchievementProgress(earned: Int, total: Int, unseen: Int) {
             )
         }
         if (unseen > 0) {
-            Surface(shape = RoundedCornerShape(14.dp), color = colors.primaryContainer) {
+            Surface(shape = RoundedCornerShape(14.dp), color = colors.surfaceContainerHighest) {
                 Text(
                     stringResource(R.string.raskobki_achievements_new_count, unseen),
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.onPrimaryContainer,
+                    color = colors.onSurface,
                 )
             }
         }
@@ -287,6 +290,7 @@ private fun AchievementProgress(earned: Int, total: Int, unseen: Int) {
     LinearProgressIndicator(
         progress = { if (total == 0) 0f else earned.toFloat() / total },
         modifier = Modifier.fillMaxWidth().height(7.dp),
+        color = colors.onSurface,
         trackColor = colors.surfaceContainerHigh,
         gapSize = 0.dp,
         drawStopIndicator = {},
@@ -319,7 +323,7 @@ private fun AchievementRow(
             ) {
                 Surface(
                     shape = RoundedCornerShape(13.dp),
-                    color = if (earned) colors.secondaryContainer else colors.surfaceContainerHigh,
+                    color = if (earned) colors.surfaceContainerHighest else colors.surfaceContainerHigh,
                 ) {
                     AsyncImage(
                         model = item.imageUrl(item.thumbnail ?: item.image),
@@ -336,7 +340,7 @@ private fun AchievementRow(
                             earned -> R.string.raskobki_achievement_obtained
                             else -> R.string.raskobki_achievement_locked
                         }),
-                        color = if (isNew) colors.primary else colors.onSurfaceVariant,
+                        color = if (isNew) colors.onSurface else colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }

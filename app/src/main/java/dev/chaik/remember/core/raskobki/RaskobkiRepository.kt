@@ -359,11 +359,6 @@ class RaskobkiRepository(context: Context) {
     private fun gameKey(id: String, uid: String?) =
         if (uid == null) "v2_game_$id" else "v2_secret_game_$uid/$id"
 
-    internal fun releaseUpdated(id: String, day: LocalDate?, revision: Long): Boolean {
-        val old = cachedRelease(id, day, null) ?: return false
-        return old.contentRevision < revision && stateFor(old)?.c != true
-    }
-
     internal fun cachedTotal(day: LocalDate): Int? = cachedRelease("$day-q1", day, null)?.total
 
     internal fun websiteFor(id: String, day: LocalDate?, secret: Boolean): String? =
@@ -385,32 +380,29 @@ class RaskobkiRepository(context: Context) {
                 val card = if (day != null) record?.card else catalog.partners[id]
                 if (!secret && ((record != null && record.publicationStatus != "available") ||
                         (day == null && catalog.snapshot != null && card == null))) return@withLock RaskobkiLoad.OnlyOnSite
-                val old = cachedRelease(id, day, owner)
-                if (old != null && !secret && (old.contentRevision >= (card?.contentRevision ?: 0) || stateFor(old)?.c == true)) {
-                    return@withLock RaskobkiLoad.Ready(cachedPresentation(old.day)?.takeIf { !prefs.contains(gameKey(id, null)) && day != null }
-                        ?.applyTo(old) ?: old)
+                val cached = cachedRelease(id, day, owner)
+                if (cached != null) {
+                    val presentation = if (day != null && !secret && !prefs.contains(gameKey(id, null))) {
+                        cachedPresentation(day)
+                    } else null
+                    return@withLock RaskobkiLoad.Ready(presentation?.applyTo(cached) ?: cached)
                 }
                 try {
                     val data = if (entry == null) json.decodeFromString<RaskobkiServerRelease>(RaskobkiApi.release(id))
                         else secretResponse(entry.url, id).release
                     val fresh = checkNotNull(data.toPuzzle(day ?: LocalDate.parse(data.date), id))
-                    if (old != null && old.contentRevision > fresh.contentRevision) return@withLock RaskobkiLoad.Ready(old)
                     synchronized(this@RaskobkiRepository) {
                         if (!current(session)) return@withLock RaskobkiLoad.Failed
                         if (_config.value.mode == RaskobkiMode.WEBSITE) return@withLock RaskobkiLoad.WebsiteMode
-                        saveEdition(old, fresh, data, owner)
+                        saveEdition(null, fresh, data, owner)
                     }
-                    RaskobkiLoad.Ready(old?.takeIf { stateFor(it)?.c == true && it.contentRevision != fresh.contentRevision } ?: fresh)
+                    RaskobkiLoad.Ready(fresh)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
                     logAdapterFailure("v2 release", error)
                     if (!current(session)) return@withLock RaskobkiLoad.Failed
-                    when {
-                        error is RaskobkiApiException && error.code == 404 -> RaskobkiLoad.OnlyOnSite
-                        old != null -> RaskobkiLoad.Ready(old)
-                        else -> RaskobkiLoad.Failed
-                    }
+                    if (error is RaskobkiApiException && error.code == 404) RaskobkiLoad.OnlyOnSite else RaskobkiLoad.Failed
                 }
             }
         }

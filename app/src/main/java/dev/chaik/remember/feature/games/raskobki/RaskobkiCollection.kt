@@ -93,7 +93,7 @@ internal fun RaskobkiSections(
         Row(Modifier.fillMaxWidth()) {
             RaskobkiSection.entries.forEach { item ->
                 val active = item == section
-                val accent = MaterialTheme.colorScheme.primary
+                val colors = MaterialTheme.colorScheme
                 Box(
                     Modifier.weight(1f).heightIn(min = 54.dp)
                         .semantics { selected = active }
@@ -102,16 +102,16 @@ internal fun RaskobkiSections(
                 ) {
                     Text(stringResource(item.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
                         textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
-                        color = if (active) accent else MaterialTheme.colorScheme.onSurface,
+                        color = if (active) colors.onSurface else colors.onSurfaceVariant,
                         fontWeight = FontWeight.SemiBold)
                     if (item == RaskobkiSection.Daily && newDaily || item == RaskobkiSection.Partners && newPartners) {
                         Box(Modifier.matchParentSize().padding(top = 1.dp), contentAlignment = Alignment.TopCenter) {
-                            Text(stringResource(R.string.raskobki_new_release), color = accent,
+                            Text(stringResource(R.string.raskobki_new_release), color = colors.onSurface,
                                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                     if (active) Box(Modifier.align(Alignment.BottomCenter).size(width = 32.dp, height = 3.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(accent))
+                        .clip(RoundedCornerShape(2.dp)).background(colors.onSurface))
                 }
             }
         }
@@ -260,9 +260,6 @@ private fun RaskobkiCollectionCard(
     val context = LocalContext.current
     val repository = context.appContainer.raskobki
     val colors = MaterialTheme.colorScheme
-    val updated = remember(card.releaseId, card.contentRevision) {
-        !secret && repository.releaseUpdated(card.releaseId, null, card.contentRevision)
-    }
     Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow) {
         Column {
             Row(
@@ -273,11 +270,11 @@ private fun RaskobkiCollectionCard(
                 ReleaseArtwork(card.coverUrl, Modifier.size(82.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(card.partner.orEmpty(), color = colors.primary, modifier = Modifier.weight(1f),
+                        Text(card.partner.orEmpty(), color = colors.onSurface, modifier = Modifier.weight(1f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                        if (isNew) Surface(color = colors.secondaryContainer, shape = RoundedCornerShape(20.dp)) {
+                        if (isNew) Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
                             Text(stringResource(R.string.raskobki_new_release), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurface, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold)
                         }
                     }
@@ -301,18 +298,14 @@ private fun RaskobkiCollectionCard(
             }
             if (expanded) {
                 var retry by remember(card.releaseId) { mutableStateOf(0) }
-                val preview by produceState<RaskobkiLoad?>(null, card.releaseId, card.contentRevision, websiteOnly, retry) {
+                val preview by produceState<RaskobkiLoad?>(null, card.releaseId, websiteOnly, retry) {
                     value = null
                     if (websiteOnly) value = RaskobkiLoad.WebsiteMode
-                    else {
-                        repository.syncCatalog()
-                        value = repository.loadRelease(card.releaseId, secret = secret)
-                    }
+                    else value = repository.loadRelease(card.releaseId, secret = secret)
                 }
                 Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HorizontalDivider()
-                    if (updated) Text(stringResource(R.string.raskobki_release_updated), color = colors.primary)
                     when (val load = preview) {
                         is RaskobkiLoad.Ready -> {
                             val puzzle = load.puzzle
@@ -335,7 +328,7 @@ private fun RaskobkiCollectionCard(
                             Text(stringResource(R.string.raskobki_source_unavailable))
                             TextButton(onClick = { retry++ }) { Text(stringResource(R.string.game_raskobki_retry)) }
                         }
-                        null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(24.dp))
+                        null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(24.dp), color = colors.onSurface)
                     }
                 }
             }

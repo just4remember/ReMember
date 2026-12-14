@@ -128,7 +128,9 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, onOpenProfi
         if (!ready) runCatching { repository.sync() }
     }
     if (!ready) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
+        }
         return
     }
     var attempt by remember { mutableIntStateOf(0) }
@@ -136,7 +138,6 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, onOpenProfi
     val account by repository.account.collectAsState()
     LaunchedEffect(route, attempt, account?.uid) {
         load = null
-        repository.syncCatalog()
         load = repository.loadRelease(id, day, route.secret)
     }
 
@@ -162,7 +163,9 @@ fun RaskobkiPlayScreen(route: RaskobkiPlayRoute, onBack: () -> Unit, onOpenProfi
                 }
             }
         }
-        else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurface)
+        }
     }
 }
 
@@ -446,7 +449,7 @@ private fun RaskobkiField(
         message?.let {
             Text(
                 stringResource(it),
-                color = colors.primary,
+                color = colors.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
@@ -675,7 +678,7 @@ private fun RaskobkiResult(
                 .then(if (hidden) Modifier.clickable(onClickLabel = stringResource(R.string.raskobki_results_show)) { revealed = true } else Modifier)
                 .padding(16.dp),
         ) {
-            Text(grade.roman, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = colors.primary, modifier = Modifier.hiddenIf(hidden))
+            Text(grade.roman, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = colors.onSurface, modifier = Modifier.hiddenIf(hidden))
             if (hidden) {
                 Text(stringResource(R.string.raskobki_results_neutral), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.raskobki_results_neutral_note), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
@@ -55,6 +56,8 @@ fun SwipeBackHost(
 @Composable
 internal fun rememberSwipeBackModifier(
     enabled: Boolean,
+    canStart: (Offset) -> Boolean = { true },
+    minimumFlingProgress: Float = 0f,
     interceptBackSwipe: ((movingRight: Boolean) -> Boolean)? = null,
 ): Modifier {
     val dispatcher = LocalNavigationEventDispatcherOwner.current?.navigationEventDispatcher
@@ -68,6 +71,7 @@ internal fun rememberSwipeBackModifier(
     // Направление жеста: −1 — справа налево (палец идёт влево), +1 — слева направо
     val mode by rememberUpdatedState(LocalAppSettings.current.backSwipe)
     val intercept by rememberUpdatedState(interceptBackSwipe)
+    val acceptsStart by rememberUpdatedState(canStart)
     // −1 — справа налево (палец идёт влево), +1 — слева направо
     fun allowed(sign: Float) = when (mode) {
         BackSwipe.RIGHT_TO_LEFT -> sign < 0
@@ -84,7 +88,8 @@ internal fun rememberSwipeBackModifier(
             // Экран с горизонтальными страницами забирает только свайп за их границу.
             val pass = if (intercept != null) PointerEventPass.Initial else PointerEventPass.Main
             val down = awaitFirstDown(requireUnconsumed = false, pass = pass)
-            if (!isEnabled || mode == BackSwipe.OFF || down.uptimeMillis < lockedUntil) return@awaitEachGesture
+            if (!isEnabled || mode == BackSwipe.OFF || down.uptimeMillis < lockedUntil ||
+                !acceptsStart(down.position)) return@awaitEachGesture
 
             // Скорость считаем с самого касания: у короткого резкого свайпа
             // почти все точки приходятся на этап распознавания направления
@@ -127,7 +132,7 @@ internal fun rememberSwipeBackModifier(
 
             val velocity = tracker.calculateVelocity().x * sign // скорость в сторону «назад»
             val farEnough = travel / width > CompleteThreshold && velocity > -flingVelocity
-            val flung = velocity > flingVelocity
+            val flung = velocity > flingVelocity && progress(travel, width) >= minimumFlingProgress
             if (lifted && (farEnough || flung)) {
                 input.backCompleted()
                 lockedUntil = currentEvent.changes.first().uptimeMillis + CooldownMillis
