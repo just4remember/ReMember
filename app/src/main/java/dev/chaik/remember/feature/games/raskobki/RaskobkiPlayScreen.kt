@@ -760,4 +760,4 @@ private fun ResultRow(label: String, value: String, hidden: Boolean = false) {
     }
 }
 
-private fun raskobkiTime(seconds: Long): String = "%02d:%02d".format(seconds / 60, seconds % 60)
+internal fun raskobkiTime(seconds: Long): String = "%02d:%02d".format(seconds / 60, seconds % 60)

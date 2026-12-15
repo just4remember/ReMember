@@ -1248,6 +1248,7 @@
     <string name="raskobki_achievement_debug_simulate">Simulate an achievement</string>
     <string name="raskobki_achievement_debug_sample">Test achievement</string>
     <string name="raskobki_share_result">Share result</string>
+    <string name="raskobki_share_guest">Guest</string>
     <string name="raskobki_share_score">%1$d / 100</string>
     <string name="raskobki_share_error">Couldn’t open the share sheet.</string>
     <string name="raskobki_invite">Invite a friend</string>
@@ -1805,5 +1806,8 @@ The Inter, Nunito and Medeo Sans fonts are distributed under the SIL Open Font L
     <string name="raskobki_available_until">Available through %1$s</string>
     <string name="raskobki_day_missing">No release found</string>
     <string name="raskobki_day_pending">Release not found yet</string>
+    <string name="raskobki_catalog_refresh_updated">Release catalog updated</string>
+    <string name="raskobki_catalog_refresh_unchanged">No changes in the release catalog</string>
+    <string name="raskobki_catalog_refresh_failed">Couldn’t refresh the release catalog</string>
     <string name="raskobki_debug_simulate_new_releases">Simulate new releases</string>
 </resources>

@@ -96,6 +96,7 @@ class RaskobkiRepository(context: Context) {
     private val releaseLock = Mutex()
     private var nextCatalogCheck = 0L
     private var lastCatalogRequest = 0L
+    private var nextManualCatalogCheck = 0L
     private val _ready = MutableStateFlow(_account.value == null || prefs.getBoolean(KEY_RESULTS_SAVED, false))
 
     /** Прогресс по дням вместе с результатами аккаунта. */
@@ -251,17 +252,28 @@ class RaskobkiRepository(context: Context) {
     private inline fun <reified T> readSaved(key: String): T? =
         prefs.getString(key, null)?.let { runCatching { json.decodeFromString<T>(it) }.getOrNull() }
 
-    internal suspend fun syncCatalog(afterMidnight: Boolean = false) = withContext(Dispatchers.IO) {
-        configLock.withLock {
+    internal suspend fun syncCatalog(
+        afterMidnight: Boolean = false,
+        manual: Boolean = false,
+    ): RaskobkiCatalogSyncResult? = withContext(Dispatchers.IO) {
+        if (manual) {
+            if (!configLock.tryLock()) return@withContext null
+        } else {
+            configLock.lock()
+        }
+        try {
+            val now = SystemClock.elapsedRealtime()
             val nightlyCheck = raskobkiToday().atStartOfDay(RaskobkiZone).plusSeconds(20).toInstant().toEpochMilli()
             val dueAfterMidnight = afterMidnight && lastCatalogRequest < nightlyCheck
-            if (!dueAfterMidnight && SystemClock.elapsedRealtime() < nextCatalogCheck) return@withLock
+            val tooSoon = if (manual) now < nextManualCatalogCheck else !dueAfterMidnight && now < nextCatalogCheck
+            if (tooSoon) return@withContext null
             val previous = _catalog.value
             if (networkMonitor.current().type == NetworkType.NONE) {
                 _catalogFailed.value = true
-                return@withLock
+                return@withContext RaskobkiCatalogSyncResult.Failed
             }
             try {
+                if (manual) nextManualCatalogCheck = now + RaskobkiManualSyncIntervalMillis
                 lastCatalogRequest = System.currentTimeMillis()
                 val confirmedRevision = prefs.getLong(CATALOG_CONFIG_KEY, 0).takeIf { it > 0 }
                 val data = RaskobkiApi.catalog(previous.snapshot, confirmedRevision)
@@ -283,14 +295,18 @@ class RaskobkiRepository(context: Context) {
                 }
                 nextConfigCheck = SystemClock.elapsedRealtime() + CONFIG_REFRESH_MS
                 _catalogFailed.value = false
+                if (previous.snapshot != update.snapshot) RaskobkiCatalogSyncResult.Updated else RaskobkiCatalogSyncResult.Unchanged
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 _catalogFailed.value = true
                 logAdapterFailure("catalog", error)
+                RaskobkiCatalogSyncResult.Failed
             } finally {
                 nextCatalogCheck = SystemClock.elapsedRealtime() + _config.value.syncIntervalSeconds * 1_000L
             }
+        } finally {
+            configLock.unlock()
         }
     }
 
@@ -477,7 +493,9 @@ class RaskobkiRepository(context: Context) {
                 temp.delete()
             }
         }.getOrNull()
-        downloaded ?: java.io.File(artDir, "${puzzle.day}.svg").takeIf { it.isFile && it.length() > 0 }
+        downloaded ?: java.io.File(artDir, "${puzzle.day}.svg").takeIf {
+            puzzle.puzzleId == "${puzzle.day}-q1" && it.isFile && it.length() > 0
+        }
     }
 
     // ---- Прогресс ----

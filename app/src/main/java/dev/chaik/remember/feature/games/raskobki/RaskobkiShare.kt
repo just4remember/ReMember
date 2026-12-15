@@ -6,9 +6,6 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import dev.chaik.remember.BuildConfig
@@ -44,26 +41,15 @@ internal suspend fun shareRaskobkiResult(
         val directory = File(context.cacheDir, "raskobki-shares").apply { mkdirs() }
         val expireBefore = System.currentTimeMillis() - 24 * 60 * 60_000L
         directory.listFiles()?.filter { it.lastModified() < expireBefore }?.forEach { it.delete() }
-        val file = File.createTempFile("raskobki-", ".png", directory)
-        val bitmap = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+        val artwork = loadRaskobkiShareArtwork(context, puzzle)
+        val player = loadRaskobkiSharePlayer(context, session)
+        val bitmap = try {
+            renderRaskobkiShareCard(context, puzzle, state, artwork, player)
+        } finally {
+            player.avatar?.recycle()
+        }
         try {
-            val canvas = Canvas(bitmap)
-            canvas.drawColor(0xFFF3E9DA.toInt())
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                color = 0xFF2C2824.toInt()
-            }
-            paint.textSize = 74f
-            canvas.drawText(title, 360f, 340f, paint)
-            paint.textSize = 38f
-            canvas.drawText(puzzle.day.toString(), 360f, 450f, paint)
-            paint.color = 0xFF9D430F.toInt()
-            paint.textSize = 83f
-            canvas.drawText(score, 360f, 700f, paint)
-            paint.color = 0xFF2C2824.toInt()
-            paint.textSize = 33f
-            canvas.drawText("raskobki.app", 360f, 1040f, paint)
+            val file = File.createTempFile("raskobki-", ".png", directory)
             file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             FileProvider.getUriForFile(context, "${context.packageName}.raskobki-shares", file)
         } finally {

@@ -1306,6 +1306,7 @@
     <string name="raskobki_achievement_debug_simulate">Сымитировать достижение</string>
     <string name="raskobki_achievement_debug_sample">Тестовое достижение</string>
     <string name="raskobki_share_result">Поделиться результатом</string>
+    <string name="raskobki_share_guest">Гость</string>
     <string name="raskobki_share_score">%1$d / 100</string>
     <string name="raskobki_share_error">Не удалось открыть меню публикации.</string>
     <string name="raskobki_invite">Пригласить друга</string>
@@ -1882,5 +1883,8 @@
     <string name="raskobki_available_until">Доступен до %1$s</string>
     <string name="raskobki_day_missing">Выпуск не найден</string>
     <string name="raskobki_day_pending">Выпуск пока не найден</string>
+    <string name="raskobki_catalog_refresh_updated">Каталог выпусков обновлён</string>
+    <string name="raskobki_catalog_refresh_unchanged">Новых изменений в каталоге нет</string>
+    <string name="raskobki_catalog_refresh_failed">Не удалось обновить каталог выпусков</string>
     <string name="raskobki_debug_simulate_new_releases">Сымитировать новые выпуски</string>
 </resources>

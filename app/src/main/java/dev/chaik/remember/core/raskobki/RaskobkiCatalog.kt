@@ -6,6 +6,10 @@ import kotlinx.serialization.Serializable
 
 internal val RaskobkiReleaseId = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
+internal const val RaskobkiManualSyncIntervalMillis = 5_000L
+
+internal enum class RaskobkiCatalogSyncResult { Updated, Unchanged, Failed }
+
 internal data class RaskobkiDebugBadges(val newDaily: Boolean = false, val newPartners: Boolean = false)
 
 @Serializable

@@ -64,6 +64,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,6 +117,8 @@ import dev.chaik.remember.core.reminders.NotificationIds
 import dev.chaik.remember.appContainer
 import dev.chaik.remember.core.ui.LocalTabVisible
 import dev.chaik.remember.core.raskobki.RaskobkiCatalog
+import dev.chaik.remember.core.raskobki.RaskobkiCatalogSyncResult
+import dev.chaik.remember.core.raskobki.RaskobkiManualSyncIntervalMillis
 import dev.chaik.remember.core.raskobki.RaskobkiAccount
 import dev.chaik.remember.core.raskobki.RaskobkiGrade
 import dev.chaik.remember.core.raskobki.RaskobkiLoad
@@ -128,6 +133,7 @@ import dev.chaik.remember.core.ui.components.ScreenScaffold
 import dev.chaik.remember.core.ui.components.StreakFlame
 import dev.chaik.remember.core.ui.components.rememberSwipeBackModifier
 import dev.chaik.remember.core.ui.components.streakColor
+import dev.chaik.remember.feature.games.GameBanner
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -231,6 +237,33 @@ fun RaskobkiScreen(
     var simulated by remember { mutableStateOf<RaskobkiAwardNotice?>(null) }
     val session = remember(account) { repository.session() }
     val scope = rememberCoroutineScope()
+    var canRefreshCatalog by remember { mutableStateOf(true) }
+    var catalogRefreshing by remember { mutableStateOf(false) }
+    var refreshNotice by remember { mutableStateOf<RaskobkiCatalogSyncResult?>(null) }
+    fun refreshCatalog() {
+        if (!canRefreshCatalog) return
+        canRefreshCatalog = false
+        refreshNotice = null
+        catalogRefreshing = true
+        scope.launch {
+            try {
+                coroutineScope {
+                    // При быстром ответе удерживаем блокировку жеста до конца интервала.
+                    launch {
+                        delay(RaskobkiManualSyncIntervalMillis)
+                        catalogRefreshing = false
+                    }
+                    refreshNotice = try {
+                        repository.syncCatalog(manual = true)
+                    } finally {
+                        catalogRefreshing = false
+                    }
+                }
+            } finally {
+                canRefreshCatalog = true
+            }
+        }
+    }
     val today by produceState(raskobkiToday()) {
         while (true) {
             value = raskobkiToday()
@@ -333,41 +366,49 @@ fun RaskobkiScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) { page ->
                 when (val visible = RaskobkiSection.entries[page]) {
-                    RaskobkiSection.Daily -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    RaskobkiSection.Daily -> DailyCatalogRefresh(
+                        enabled = canRefreshCatalog,
+                        refreshing = catalogRefreshing,
+                        result = refreshNotice,
+                        onRefresh = ::refreshCatalog,
+                        onDismiss = { refreshNotice = null },
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                            if (showStreak) StreakCard(streak.size, ready, Modifier.weight(1f).fillMaxHeight())
-                            CountdownCard(Modifier.weight(1f).fillMaxHeight())
-                        }
-                        Text(stringResource(R.string.raskobki_home_title), fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                        DaySwitcher(
-                            pager = pager,
-                            dates = dates,
-                            onMove = { offset ->
-                                val target = pager.currentPage + offset
-                                if (target in dates.indices) scope.launch { pager.animateScrollToPage(target) }
-                            },
-                            onCalendar = { calendar = true },
-                            modifier = Modifier.onGloballyPositioned { dateCoordinates = it },
-                        )
-                        val day = dates.getOrElse(pager.settledPage) { today }
-                        val entry = catalog.days[day.toString()]
-                        RaskobkiCard(Modifier.fillMaxWidth()) {
-                            if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
-                                DayCard(
-                                    day = day,
-                                    progress = progress,
-                                    ready = ready,
-                                    websiteOnly = config.mode == RaskobkiMode.WEBSITE,
-                                    pendingReleases = pendingReleases,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onOpen = onOpenDay,
-                                )
-                            } else {
-                                Text(stringResource(raskobkiDayStatus(entry?.publicationStatus.orEmpty())), Modifier.padding(16.dp))
+                        Column(
+                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                if (showStreak) StreakCard(streak.size, ready, Modifier.weight(1f).fillMaxHeight())
+                                CountdownCard(Modifier.weight(1f).fillMaxHeight())
+                            }
+                            Text(stringResource(R.string.raskobki_home_title), fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                            DaySwitcher(
+                                pager = pager,
+                                dates = dates,
+                                onMove = { offset ->
+                                    val target = pager.currentPage + offset
+                                    if (target in dates.indices) scope.launch { pager.animateScrollToPage(target) }
+                                },
+                                onCalendar = { calendar = true },
+                                modifier = Modifier.onGloballyPositioned { dateCoordinates = it },
+                            )
+                            val day = dates.getOrElse(pager.settledPage) { today }
+                            val entry = catalog.days[day.toString()]
+                            RaskobkiCard(Modifier.fillMaxWidth()) {
+                                if (entry?.publicationStatus == "available" || entry == null && catalog.snapshot == null) {
+                                    DayCard(
+                                        day = day,
+                                        progress = progress,
+                                        ready = ready,
+                                        websiteOnly = config.mode == RaskobkiMode.WEBSITE,
+                                        pendingReleases = pendingReleases,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onOpen = onOpenDay,
+                                    )
+                                } else {
+                                    Text(stringResource(raskobkiDayStatus(entry?.publicationStatus.orEmpty())), Modifier.padding(16.dp))
+                                }
                             }
                         }
                     }
@@ -404,6 +445,52 @@ fun RaskobkiScreen(
             },
             onDismiss = { calendar = false },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyCatalogRefresh(
+    enabled: Boolean,
+    refreshing: Boolean,
+    result: RaskobkiCatalogSyncResult?,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberPullToRefreshState()
+    val colors = MaterialTheme.colorScheme
+    var shown by remember { mutableStateOf(RaskobkiCatalogSyncResult.Unchanged) }
+    if (result != null) shown = result
+    val failed = shown == RaskobkiCatalogSyncResult.Failed
+    Box(Modifier.fillMaxSize().pullToRefresh(refreshing, state, enabled = enabled, onRefresh = onRefresh)) {
+        content()
+        PullToRefreshDefaults.Indicator(
+            state = state,
+            isRefreshing = refreshing,
+            modifier = Modifier.align(Alignment.TopCenter),
+            color = colors.onSurface,
+            containerColor = colors.surfaceContainerHighest,
+        )
+        GameBanner(
+            event = result,
+            onDismiss = onDismiss,
+            shape = RoundedCornerShape(20.dp),
+            color = if (failed) colors.errorContainer else colors.surfaceContainerHighest,
+            modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            val label = when (shown) {
+                RaskobkiCatalogSyncResult.Updated -> R.string.raskobki_catalog_refresh_updated
+                RaskobkiCatalogSyncResult.Unchanged -> R.string.raskobki_catalog_refresh_unchanged
+                RaskobkiCatalogSyncResult.Failed -> R.string.raskobki_catalog_refresh_failed
+            }
+            Text(
+                stringResource(label),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (failed) colors.onErrorContainer else colors.onSurface,
+            )
+        }
     }
 }
 
