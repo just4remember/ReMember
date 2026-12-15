@@ -100,7 +100,7 @@ internal class RaskobkiAvatarRenderer(private val context: Context) {
             val cache = AtomicFile(File(context.cacheDir, "raskobki-avatar-engine-v8.mjs"))
             val cached = runCatching { cache.readFully().decodeToString() }.getOrNull()
             val verified = cached?.takeIf { sha256(it) == SOURCE_HASH } ?: run {
-                val url = BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + "/assets/js/avatar-engine.mjs?v=20261130-editor-1"
+                val url = BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + BuildConfig.RASKOBKI_AVATAR_ENGINE_PATH
                 val downloaded = RaskobkiApi.download(url, 160 * 1024).decodeToString()
                 check(sha256(downloaded) == SOURCE_HASH) { "Unexpected avatar engine revision" }
                 runCatching {

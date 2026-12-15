@@ -45,22 +45,22 @@ internal object RaskobkiApi {
     fun release(day: LocalDate): String =
         download("$ADAPTER${BuildConfig.RASKOBKI_RELEASES_PATH}/$day", 1024 * 1024).decodeToString()
 
-    fun catalog(snapshot: Long?, configRevision: Long?): String = adapterPost("/sync", buildJsonObject {
+    fun catalog(snapshot: Long?, configRevision: Long?): String = adapterPost(BuildConfig.RASKOBKI_CATALOG_SYNC_PATH, buildJsonObject {
         put("snapshot", snapshot?.let(::JsonPrimitive) ?: JsonNull)
         configRevision?.let { put("configRevision", it) }
     }, 8 * 1024 * 1024)
 
     fun release(releaseId: String): String {
         require(RaskobkiReleaseId.matches(releaseId))
-        return download("$ADAPTER/api/raskobki/v2/releases/$releaseId", 1024 * 1024).decodeToString()
+        return download("$ADAPTER${BuildConfig.RASKOBKI_RELEASE_BY_ID_PATH}/$releaseId", 1024 * 1024).decodeToString()
     }
 
-    fun importSecret(url: String): String = adapterPost("/secret-links/import", buildJsonObject {
+    fun importSecret(url: String): String = adapterPost(BuildConfig.RASKOBKI_SECRET_IMPORT_PATH, buildJsonObject {
         put("url", url)
     }, 1024 * 1024)
 
     private fun adapterPost(path: String, body: JsonObject, maxBytes: Int): String {
-        val connection = URL("$ADAPTER/api/raskobki/v2$path").openConnection() as HttpURLConnection
+        val connection = URL("$ADAPTER$path").openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
         connection.instanceFollowRedirects = false
@@ -83,7 +83,7 @@ internal object RaskobkiApi {
 
     fun sendSignInMail(email: String) {
         request(
-            "$AUTH:sendOobCode?key=$API_KEY",
+            "$AUTH:${BuildConfig.RASKOBKI_AUTH_SEND_CODE_METHOD}?key=$API_KEY",
             buildJsonObject {
                 put("requestType", "EMAIL_SIGNIN")
                 put("email", email)
@@ -95,7 +95,7 @@ internal object RaskobkiApi {
 
     fun signIn(email: String, oobCode: String): RaskobkiTokens {
         val answer = request(
-            "$AUTH:signInWithEmailLink?key=$API_KEY",
+            "$AUTH:${BuildConfig.RASKOBKI_AUTH_EMAIL_SIGN_IN_METHOD}?key=$API_KEY",
             buildJsonObject {
                 put("email", email)
                 put("oobCode", oobCode)
@@ -138,7 +138,7 @@ internal object RaskobkiApi {
                 put("from", JsonArray(listOf(buildJsonObject { put("collectionId", name) })))
             })
         }
-        val answer = requestText("$FIRESTORE/$parent:runQuery", body.toString(), bearer)
+        val answer = requestText("$FIRESTORE/$parent:${BuildConfig.RASKOBKI_FIRESTORE_QUERY_METHOD}", body.toString(), bearer)
         return json.parseToJsonElement(answer).jsonArray.mapNotNull { (it.jsonObject["document"] as? JsonObject) }
             .associate { it.text("name").substringAfterLast('/') to firestoreFields(it["fields"]?.jsonObject) }
     }
@@ -166,7 +166,7 @@ internal object RaskobkiApi {
             })
         }
         val body = buildJsonObject { put("writes", JsonArray(listOf(write))) }
-        request("$FIRESTORE:commit", body.toString(), bearer = bearer)
+        request("$FIRESTORE:${BuildConfig.RASKOBKI_FIRESTORE_COMMIT_METHOD}", body.toString(), bearer = bearer)
     }
 
     /** Вызов серверной функции; результат лежит в поле result. */

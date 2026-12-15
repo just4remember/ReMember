@@ -197,7 +197,7 @@ class RaskobkiRepository(context: Context) {
         syncLock.withLock {
             check(current(session))
             val token = checkNotNull(idToken(session))
-            val path = "public_profiles/$uid"
+            val path = "${BuildConfig.RASKOBKI_PROFILES_COLLECTION}/$uid"
             val snapshot = RaskobkiApi.readDocument(path, token)
             val updateTime = checkNotNull((snapshot["updateTime"] as? JsonPrimitive)?.contentOrNull)
             val existing = RaskobkiAvatarSettings.fromProfile(firestoreFields(snapshot["fields"] as? JsonObject))
@@ -379,7 +379,7 @@ class RaskobkiRepository(context: Context) {
 
     internal fun websiteFor(id: String, day: LocalDate?, secret: Boolean): String? =
         if (secret) _secrets.value.firstOrNull { it.card.releaseId == id }?.url
-        else if (day != null && id == "$day-q1") "${BuildConfig.RASKOBKI_SITE_URL}/play/$day"
+        else if (day != null && id == "$day-q1") "${BuildConfig.RASKOBKI_SITE_URL}/${BuildConfig.RASKOBKI_PLAY_PATH}/$day"
         else id.takeIf(RaskobkiReleaseId::matches)?.let { "${BuildConfig.RASKOBKI_SITE_URL}/$it" }
 
     internal suspend fun loadRelease(id: String, day: LocalDate? = null, secret: Boolean = false): RaskobkiLoad =
@@ -427,7 +427,7 @@ class RaskobkiRepository(context: Context) {
         val response = json.decodeFromString<RaskobkiSecretResponse>(RaskobkiApi.importSecret(url))
         val direct = java.net.URI(response.url)
         check(RaskobkiReleaseId.matches(response.releaseId) && response.releaseId == (expectedId ?: response.releaseId) &&
-            direct.scheme == "https" && direct.rawAuthority == "raskobki.app" &&
+            direct.scheme == "https" && direct.rawAuthority == RASKOBKI_SITE_AUTHORITY &&
             direct.rawPath == "/${response.releaseId}" && direct.rawQuery == null && direct.rawFragment == null)
         return response
     }
@@ -865,7 +865,7 @@ class RaskobkiRepository(context: Context) {
         val parent = route.parent(uid) ?: return
         val token = idToken(session) ?: return
         val profile = try {
-            RaskobkiApi.document("public_profiles/$uid", token)
+            RaskobkiApi.document("${BuildConfig.RASKOBKI_PROFILES_COLLECTION}/$uid", token)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -898,9 +898,17 @@ class RaskobkiRepository(context: Context) {
                 canonicalStates[day] = canonicalStates[day]?.let { mergeStates(state, it) } ?: state
             }
         }
-        val cloud = runCatching { RaskobkiApi.collection("users_private/$uid", "progress", token) }
+        val cloud = runCatching {
+            RaskobkiApi.collection(
+                "${BuildConfig.RASKOBKI_LEGACY_PRIVATE_COLLECTION}/$uid", BuildConfig.RASKOBKI_LEGACY_PROGRESS_COLLECTION, token,
+            )
+        }
             .onFailure { logFailure("legacy progress", it) }.getOrDefault(emptyMap())
-        val published = runCatching { RaskobkiApi.collection("public_results/$uid", "puzzles", token) }
+        val published = runCatching {
+            RaskobkiApi.collection(
+                "${BuildConfig.RASKOBKI_LEGACY_PUBLIC_COLLECTION}/$uid", BuildConfig.RASKOBKI_LEGACY_RESULTS_COLLECTION, token,
+            )
+        }
             .onFailure { logFailure("legacy results", it) }.getOrNull()
         val legacyResults = published?.mapNotNull { (id, result) ->
             val day = runCatching { LocalDate.parse(id.take(DATE_LENGTH)) }.getOrNull() ?: return@mapNotNull null
@@ -1138,6 +1146,7 @@ class RaskobkiRepository(context: Context) {
     private fun stateKey(day: LocalDate) = "$DAILY_STATE_PREFIX$day-q1"
 
     private companion object {
+        val RASKOBKI_SITE_AUTHORITY = checkNotNull(java.net.URI(BuildConfig.RASKOBKI_SITE_URL).rawAuthority)
         const val TAG = "Raskobki"
         const val PREFS = "raskobki"
         const val CATALOG_KEY = "v2_catalog"

@@ -23,7 +23,7 @@ internal data class RaskobkiConfig(
         if (schemaVersion == 1 && revision > 0) RaskobkiProgressRoute.parse(progressPathTemplate) else null
 
     companion object {
-        val BuiltIn = RaskobkiConfig(1, 1, RaskobkiMode.NATIVE, "players/{uid}/results/{releaseId}")
+        val BuiltIn = RaskobkiConfig(1, 1, RaskobkiMode.NATIVE, BuildConfig.RASKOBKI_PROGRESS_PATH_TEMPLATE)
     }
 }
 

@@ -23,7 +23,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private val AchievementImagePath = Regex("/assets/achievements/(thumbs/)?[A-Za-z0-9_-]+\\.(png|webp|jpg|jpeg)")
+private val AchievementImagePath =
+    Regex(Regex.escape(BuildConfig.RASKOBKI_ACHIEVEMENTS_IMAGE_PREFIX) + "(thumbs/)?[A-Za-z0-9_-]+\\.(png|webp|jpg|jpeg)")
 
 @Serializable
 internal data class RaskobkiAchievement(
@@ -246,7 +247,7 @@ internal class RaskobkiAchievements(
     private fun call(
         uid: String, bearer: String, action: String,
         fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit,
-    ) = RaskobkiApi.call("syncPlayerAchievements", buildJsonObject {
+    ) = RaskobkiApi.call(BuildConfig.RASKOBKI_ACHIEVEMENTS_FUNCTION, buildJsonObject {
         put("action", action)
         put("expectedUid", uid)
         fields()
@@ -291,6 +292,6 @@ internal class RaskobkiAchievements(
         const val CATALOG = "achievement_catalog"
         const val CATALOG_AT = "achievement_catalog_at"
         const val CATALOG_TTL = 24 * 60 * 60_000L
-        val CATALOG_URL = BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + "/assets/achievements/catalog.json"
+        val CATALOG_URL = BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + BuildConfig.RASKOBKI_ACHIEVEMENTS_CATALOG_PATH
     }
 }

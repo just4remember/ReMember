@@ -29,7 +29,7 @@ internal class RaskobkiReferrals(
             val visitor = prefs.getString("referral_visitor", null) ?: UUID.randomUUID().toString().replace("-", "").also {
                 prefs.edit { putString("referral_visitor", it) }
             }
-            val response = RaskobkiApi.call("playerReferrals", buildJsonObject {
+            val response = RaskobkiApi.call(BuildConfig.RASKOBKI_REFERRALS_FUNCTION, buildJsonObject {
                 put("action", "link")
                 put("visitorKey", visitor)
                 put("expectedUid", uid)
@@ -37,7 +37,7 @@ internal class RaskobkiReferrals(
             check(active(session))
             val code = (response["token"] as? JsonPrimitive)?.content.orEmpty()
             check(Regex("[A-Za-z0-9_-]{24,64}").matches(code))
-            BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + "/?ref=$code"
+            BuildConfig.RASKOBKI_SITE_URL.trimEnd('/') + BuildConfig.RASKOBKI_REFERRAL_LINK_PREFIX + code
         }
     }
 
@@ -58,7 +58,7 @@ internal class RaskobkiReferrals(
             try {
                 val bearer = token(session) ?: return@withLock
                 fun call(action: String, releaseId: String? = null) =
-                    RaskobkiApi.call("playerReferrals", buildJsonObject {
+                    RaskobkiApi.call(BuildConfig.RASKOBKI_REFERRALS_FUNCTION, buildJsonObject {
                         put("action", action)
                         put("expectedUid", uid)
                         if (releaseId != null) put("releaseId", releaseId)
